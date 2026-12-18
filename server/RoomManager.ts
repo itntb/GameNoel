@@ -12,6 +12,7 @@ export class RoomManager {
   private io: Server<ClientToServerEvents, ServerToClientEvents>;
   private interval: ReturnType<typeof setInterval>;
   private lastTick = Date.now();
+  private tickCounter = 0;
   private spectatorIds = new Set<string>();
 
   constructor(io: Server<ClientToServerEvents, ServerToClientEvents>) {
@@ -39,7 +40,11 @@ export class RoomManager {
 
       if (this.engine.getPlayerCount(false) > 0 || this.spectatorIds.size > 0) {
         this.engine.step(dt, now);
-        this.io.to(SINGLE_ROOM_CODE).emit('room:state', this.engine.getSnapshot(now));
+        this.tickCounter += 1;
+        // Simulate physics at 30Hz, broadcast state snapshots at 15Hz to halve CPU & bandwidth for 50 players
+        if (this.tickCounter % 2 === 0) {
+          this.io.to(SINGLE_ROOM_CODE).emit('room:state', this.engine.getSnapshot(now));
+        }
       }
     }, SERVER_TICK_MS);
   }

@@ -16,6 +16,8 @@ export class InputManager {
   private joyDx = 0;
   private joyDy = 0;
   private lastAimAngle = 0;
+  private isMobileDevice = false;
+  private hasMouseMoved = false;
   private callbacks: InputCallbacks;
   private canvas: HTMLCanvasElement;
 
@@ -46,12 +48,17 @@ export class InputManager {
       dy /= len;
     }
 
-    if (Math.abs(this.joyDx) > 0.15 || Math.abs(this.joyDy) > 0.15) {
-      this.lastAimAngle = Math.atan2(this.joyDy, this.joyDx);
-    } else {
+    if (this.isMobileDevice) {
+      // On mobile: ALWAYS aim in the direction the player moves (and keep facing that way when stopped!)
+      if (len > 0.12) {
+        this.lastAimAngle = Math.atan2(dy, dx);
+      }
+    } else if (this.hasMouseMoved) {
       const cx = this.canvas.clientWidth / 2;
       const cy = this.canvas.clientHeight / 2;
       this.lastAimAngle = Math.atan2(this.mouseY - cy, this.mouseX - cx);
+    } else if (len > 0.12) {
+      this.lastAimAngle = Math.atan2(dy, dx);
     }
 
     return { dx, dy, angle: this.lastAimAngle };
@@ -97,12 +104,15 @@ export class InputManager {
 
   private bindMouse(): void {
     window.addEventListener('mousemove', (e) => {
+      if (this.isMobileDevice) return;
+      this.hasMouseMoved = true;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || this.callbacks.isTypingOrModalOpen()) return;
+      if (this.isMobileDevice || e.button !== 0 || this.callbacks.isTypingOrModalOpen()) return;
+      this.hasMouseMoved = true;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
       this.callbacks.onThrow(this.getMovement().angle);
@@ -117,6 +127,7 @@ export class InputManager {
       const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
       const isSmallScreen = window.innerWidth <= 960 || window.innerHeight <= 520;
       const showMobile = isMobileUA || (isCoarsePointer && isSmallScreen);
+      this.isMobileDevice = showMobile;
       mobileControls.classList.toggle('hidden', !showMobile);
       document.body.classList.toggle('is-mobile-device', showMobile);
     };
@@ -144,6 +155,9 @@ export class InputManager {
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       this.joyDx = dx / maxDist;
       this.joyDy = dy / maxDist;
+      if (Math.hypot(this.joyDx, this.joyDy) > 0.12) {
+        this.lastAimAngle = Math.atan2(this.joyDy, this.joyDx);
+      }
     };
 
     zone.addEventListener('touchstart', (e) => {

@@ -177,10 +177,25 @@ const inputManager = new InputManager(canvas, {
   isTypingOrModalOpen,
 });
 
+let lastSentDx = 0;
+let lastSentDy = 0;
+let lastSentAngle = 0;
 window.setInterval(() => {
   if (!joinedVillage || isSpectatorMode) return;
   const move = inputManager.getMovement();
-  socket.emit('player:input', move);
+  const angleRounded = Math.round(move.angle * 50) / 50;
+  const dxRounded = Math.round(move.dx * 20) / 20;
+  const dyRounded = Math.round(move.dy * 20) / 20;
+  if (
+    dxRounded !== lastSentDx ||
+    dyRounded !== lastSentDy ||
+    angleRounded !== lastSentAngle
+  ) {
+    lastSentDx = dxRounded;
+    lastSentDy = dyRounded;
+    lastSentAngle = angleRounded;
+    socket.emit('player:input', { dx: dxRounded, dy: dyRounded, angle: angleRounded });
+  }
 }, 50);
 
 // --- Lobby Flow ---
@@ -238,6 +253,37 @@ document.getElementById('toggleEmoteMobileBtn')!.addEventListener('click', () =>
 });
 
 // --- HUD Controls ---
+const fullscreenBtn = document.getElementById('fullscreenBtn') as HTMLButtonElement | null;
+if (fullscreenBtn) {
+  fullscreenBtn.addEventListener('click', async () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    try {
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else if (root.requestFullscreen) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        await root.webkitRequestFullscreen();
+      } else {
+        showToast('📱 Trên iPhone, chọn Chia sẻ → Thêm vào MH chính để chơi toàn màn hình!');
+      }
+    } catch {
+      showToast('📱 Trình duyệt chưa hỗ trợ toàn màn hình trực tiếp.');
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    fullscreenBtn.textContent = document.fullscreenElement ? '🗗' : '⛶';
+  });
+}
+
 document.getElementById('muteBtn')!.addEventListener('click', (e) => {
   const muted = audio.toggleMute();
   (e.currentTarget as HTMLButtonElement).textContent = muted ? '🔇' : '🔊';

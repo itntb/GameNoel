@@ -82,8 +82,13 @@ export class Renderer {
     window.addEventListener('resize', () => this.resize());
   }
 
+  private isLowPowerMobile(): boolean {
+    return window.innerWidth <= 960 || window.innerHeight <= 520;
+  }
+
   private resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.isLowPowerMobile() ? 1.25 : 1.5;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.canvas.width = Math.floor(window.innerWidth * dpr);
     this.canvas.height = Math.floor(window.innerHeight * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -91,16 +96,23 @@ export class Renderer {
 
   private initSnowflakes(): void {
     this.snowflakes = [];
-    for (let i = 0; i < 95; i++) {
+    const count = this.isLowPowerMobile() ? 38 : 75;
+    for (let i = 0; i < count; i++) {
       this.snowflakes.push({
         x: Math.random() * window.innerWidth,
         y: Math.random() * window.innerHeight,
-        r: 1.2 + Math.random() * 2.6,
-        speedY: 22 + Math.random() * 42,
-        drift: 12 + Math.random() * 20,
+        r: 1.2 + Math.random() * 2.4,
+        speedY: 22 + Math.random() * 40,
+        drift: 12 + Math.random() * 18,
         phase: Math.random() * Math.PI * 2,
       });
     }
+  }
+
+  private pushParticle(p: Particle): void {
+    const cap = this.isLowPowerMobile() ? 160 : 320;
+    if (this.particles.length >= cap) return;
+    this.particles.push(p);
   }
 
   public setCamera(x: number, y: number): void {
@@ -150,10 +162,11 @@ export class Renderer {
   }
 
   public spawnFirework(ev: FireworkEvent): void {
-    for (let i = 0; i < 42; i++) {
-      const a = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.15;
+    const count = this.isLowPowerMobile() ? 24 : 38;
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.15;
       const spd = 70 + Math.random() * 190;
-      this.particles.push({
+      this.pushParticle({
         x: ev.x,
         y: ev.y,
         vx: Math.cos(a) * spd,
@@ -373,7 +386,8 @@ export class Renderer {
     }
     if (!zoneId) return;
 
-    const rate = moving ? 16 : 4;
+    const rate = this.isLowPowerMobile() ? (moving ? 7 : 1.5) : moving ? 12 : 3;
+    if (this.particles.length > (this.isLowPowerMobile() ? 140 : 280)) return;
     if (Math.random() >= dt * rate) return;
 
     switch (zoneId) {
@@ -951,14 +965,12 @@ export class Renderer {
     now: number
   ): void {
     const bob = Math.sin(now * 0.005 + x * 0.01) * 3;
-    const pulse = 0.36 + Math.sin(now * 0.006 + y * 0.01) * 0.14;
+    const pulse = 0.22 + Math.sin(now * 0.006 + y * 0.01) * 0.08;
 
-    const glow = ctx.createRadialGradient(x, y, 8, x, y, 56);
-    glow.addColorStop(0, `rgba(255, 209, 102, ${pulse})`);
-    glow.addColorStop(1, 'rgba(255, 209, 102, 0)');
-    ctx.fillStyle = glow;
+    // Fast flat translucent aura (zero radialGradient allocation per frame)
+    ctx.fillStyle = `rgba(255, 209, 102, ${pulse})`;
     ctx.beginPath();
-    ctx.arc(x, y, 56, 0, Math.PI * 2);
+    ctx.arc(x, y, 42, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#dc2626';
@@ -1085,7 +1097,7 @@ export class Renderer {
     ctx.ellipse(x, y + PLAYER_RADIUS + 1, PLAYER_RADIUS * 0.92, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Team ring or local golden ring
+    // Team ring or local golden ring + subtle aim direction arrow for local player
     if (p.team !== 'none') {
       ctx.strokeStyle = p.team === 'red' ? '#ef4444' : '#3b82f6';
       ctx.lineWidth = 3.5;
@@ -1098,6 +1110,15 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(x, y + 3, PLAYER_RADIUS + 6, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    if (isLocal) {
+      const ax = x + Math.cos(p.angle) * (PLAYER_RADIUS + 14);
+      const ay = y + 3 + Math.sin(p.angle) * (PLAYER_RADIUS + 14);
+      ctx.fillStyle = p.team === 'red' ? '#ef4444' : p.team === 'blue' ? '#3b82f6' : '#ffd166';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 4.2, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Apply subtle chibi bounce tilt
@@ -1743,10 +1764,14 @@ export class Renderer {
       ctx.fill();
     } else if (headId === 'halo') {
       const floatY = headY - 31 + Math.sin(now * 0.006) * 2;
+      // Fast double-stroke glow instead of expensive shadowBlur
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(0, floatY, 12, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.8;
-      ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 8;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.ellipse(0, floatY, 12, 4, 0, 0, Math.PI * 2);
       ctx.stroke();
