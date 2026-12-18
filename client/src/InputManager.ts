@@ -1,0 +1,190 @@
+import { QUICK_EMOTES } from '@shared/constants';
+
+export interface InputCallbacks {
+  onThrow: (angle: number) => void;
+  onInteract: () => void;
+  onFirework: () => void;
+  onEmote: (emote: string) => void;
+  onFocusChat: () => void;
+  isTypingOrModalOpen: () => boolean;
+}
+
+export class InputManager {
+  private keys = new Set<string>();
+  private mouseX = window.innerWidth / 2;
+  private mouseY = window.innerHeight / 2;
+  private joyDx = 0;
+  private joyDy = 0;
+  private lastAimAngle = 0;
+  private callbacks: InputCallbacks;
+  private canvas: HTMLCanvasElement;
+
+  constructor(canvas: HTMLCanvasElement, callbacks: InputCallbacks) {
+    this.canvas = canvas;
+    this.callbacks = callbacks;
+    this.bindKeyboard();
+    this.bindMouse();
+    this.bindTouch();
+  }
+
+  public getMovement(): { dx: number; dy: number; angle: number } {
+    if (this.callbacks.isTypingOrModalOpen()) {
+      return { dx: 0, dy: 0, angle: this.lastAimAngle };
+    }
+
+    let dx = this.joyDx;
+    let dy = this.joyDy;
+
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dy -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+
+    if (Math.abs(this.joyDx) > 0.15 || Math.abs(this.joyDy) > 0.15) {
+      this.lastAimAngle = Math.atan2(this.joyDy, this.joyDx);
+    } else {
+      const cx = this.canvas.clientWidth / 2;
+      const cy = this.canvas.clientHeight / 2;
+      this.lastAimAngle = Math.atan2(this.mouseY - cy, this.mouseX - cx);
+    }
+
+    return { dx, dy, angle: this.lastAimAngle };
+  }
+
+  private bindKeyboard(): void {
+    window.addEventListener('keydown', (e) => {
+      if (this.callbacks.isTypingOrModalOpen()) return;
+
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        this.callbacks.onFocusChat();
+        return;
+      }
+
+      this.keys.add(e.code);
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.callbacks.onThrow(this.getMovement().angle);
+      } else if (e.code === 'KeyE') {
+        this.callbacks.onInteract();
+      } else if (e.code === 'KeyF') {
+        this.callbacks.onFirework();
+      } else if (e.code.startsWith('Digit')) {
+        const idx = Number(e.code.replace('Digit', '')) - 1;
+        if (idx >= 0 && idx < QUICK_EMOTES.length) {
+          this.callbacks.onEmote(QUICK_EMOTES[idx]);
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.joyDx = 0;
+      this.joyDy = 0;
+    });
+  }
+
+  private bindMouse(): void {
+    window.addEventListener('mousemove', (e) => {
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+    });
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || this.callbacks.isTypingOrModalOpen()) return;
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      this.callbacks.onThrow(this.getMovement().angle);
+    });
+  }
+
+  private bindTouch(): void {
+    const mobileControls = document.getElementById('mobileControls');
+    const updateMobileControlsVisibility = () => {
+      if (!mobileControls) return;
+      const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+      const isSmallScreen = window.innerWidth <= 960 || window.innerHeight <= 520;
+      const showMobile = isMobileUA || (isCoarsePointer && isSmallScreen);
+      mobileControls.classList.toggle('hidden', !showMobile);
+      document.body.classList.toggle('is-mobile-device', showMobile);
+    };
+    updateMobileControlsVisibility();
+    window.addEventListener('resize', updateMobileControlsVisibility);
+
+    const zone = document.getElementById('joystickZone');
+    const knob = document.getElementById('joystickKnob');
+    if (!zone || !knob) return;
+
+    let activeTouchId: number | null = null;
+    const maxDist = 38;
+
+    const updateStick = (clientX: number, clientY: number) => {
+      const rect = zone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+      }
+      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      this.joyDx = dx / maxDist;
+      this.joyDy = dy / maxDist;
+    };
+
+    zone.addEventListener('touchstart', (e) => {
+      if (activeTouchId !== null) return;
+      const t = e.changedTouches[0];
+      activeTouchId = t.identifier;
+      updateStick(t.clientX, t.clientY);
+    });
+
+    zone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === activeTouchId) {
+          updateStick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    });
+
+    const endStick = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === activeTouchId) {
+          activeTouchId = null;
+          this.joyDx = 0;
+          this.joyDy = 0;
+          knob.style.transform = 'translate(-50%, -50%)';
+          break;
+        }
+      }
+    };
+    zone.addEventListener('touchend', endStick);
+    zone.addEventListener('touchcancel', endStick);
+
+    document.getElementById('mobileThrowBtn')?.addEventListener('click', () => {
+      this.callbacks.onThrow(this.getMovement().angle);
+    });
+    document.getElementById('mobileInteractBtn')?.addEventListener('click', () => {
+      this.callbacks.onInteract();
+    });
+    document.getElementById('mobileFireworkBtn')?.addEventListener('click', () => {
+      this.callbacks.onFirework();
+    });
+  }
+}

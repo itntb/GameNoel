@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>👑 Trang Quản Trị Viên — Làng Tuyết Nutribiz</title>
+    <link rel="stylesheet" href="/src/admin.css" />
+  </head>
+  <body>
+    <!-- PIN LOGIN GATE -->
+    <div id="adminGate" class="gate-overlay">
+      <div class="gate-card glass">
+        <div class="badge">👑 EVENT CONTROL CENTER</div>
+        <h1>Quản Trị Làng Tuyết Nutribiz</h1>
+        <p class="muted">Quan sát trực tiếp người chơi (không tạo nhân vật), điều khiển Đại Chiến, Cấu hình, QR Code, Âm thanh &amp; Quà Bí Mật.</p>
+        <div class="form-group">
+          <label for="gatePinInput">Mã PIN Quản Trị (mặc định: 2026)</label>
+          <input id="gatePinInput" type="password" placeholder="Nhập mã PIN..." autofocus />
+        </div>
+        <button id="gateUnlockBtn" class="btn btn-gold btn-lg full-width">🔐 Đăng Nhập Quản Trị</button>
+        <div id="gateError" class="error-banner hidden"></div>
+        <a href="/" class="back-link">← Quay lại trang người chơi</a>
+      </div>
+    </div>
+
+    <!-- MAIN ADMIN DASHBOARD -->
+    <div id="adminApp" class="admin-app hidden">
+      <header class="topbar glass">
+        <div class="topbar-left">
+          <span class="brand">👑 Quản Trị Làng Tuyết Nutribiz</span>
+          <span id="statMode" class="pill pill-green">🎄 Quảng Trường</span>
+          <span id="statPlayers" class="pill">👥 0 người chơi</span>
+          <span id="statBots" class="pill">🤖 0 Bot</span>
+          <span id="statArena" class="pill hidden">🔴 0 — 02:30 — 0 🔵</span>
+        </div>
+        <div class="topbar-right">
+          <button id="openSpectatorViewBtn" class="btn btn-gold btn-sm">👁️ Vào Bản Đồ Chỉ Xem</button>
+          <button id="openBigQrBtn" class="btn btn-accent btn-sm">🖥️ Chiếu QR Lớn</button>
+          <a href="/" target="_blank" class="btn btn-ghost btn-sm">🎮 Trang Chơi ↗</a>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- LEFT: LIVE SPECTATOR MAP + TOP 3 -->
+        <section class="left-pane">
+          <div class="card glass spectator-card">
+            <div class="card-head">
+              <h2>📺 Quan Sát Bản Đồ Trực Tiếp (Toàn Cảnh 9 Khu Vực)</h2>
+              <span id="treeStatLabel" class="muted">🎄 Cây Thông Lv.1 (0/25)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="spectatorCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="card glass top3-card">
+            <div class="card-head">
+              <h2>🏆 TOP 3 Trao Quà Trực Tiếp (Người Chơi Thật)</h2>
+            </div>
+            <div id="adminTop3" class="top3-grid"></div>
+          </div>
+        </section>
+
+        <!-- RIGHT: CONTROL PANELS + LIVE CHAT/ANNOUNCE -->
+        <aside class="right-pane">
+          <!-- 1. MODE & BOT CONTROL -->
+          <div class="card glass">
+            <div class="card-head">
+              <h2>🎮 Điều Khiển Chế Độ &amp; Bot</h2>
+            </div>
+            <div class="btn-grid-2">
+              <button id="btnModePlaza" class="btn btn-emerald">🎄 Quảng Trường Noel</button>
+              <button id="btnModeArena" class="btn btn-danger">❄️ Bắt Đầu Đại Chiến</button>
+              <button id="btnAddBot" class="btn btn-secondary">+ Thêm Bot Tuyết</button>
+              <button id="btnRemoveBot" class="btn btn-ghost">- Xóa Bot</button>
+            </div>
+          </div>
+
+          <!-- 2. GAME CONFIG & AUDIO CONTROL -->
+          <div class="card glass">
+            <div class="card-head">
+              <h2>⚙️ Cấu Hình Game &amp; 🔊 Âm Thanh</h2>
+            </div>
+            <div class="config-grid">
+              <div class="form-group">
+                <label for="cfgArenaSec">Đại Chiến (s)</label>
+                <input id="cfgArenaSec" type="number" min="30" max="600" value="150" />
+              </div>
+              <div class="form-group">
+                <label for="cfgFreezeSec">Đóng băng (s)</label>
+                <input id="cfgFreezeSec" type="number" min="3" max="60" value="15" />
+              </div>
+              <div class="form-group">
+                <label for="cfgTreeTarget">Cây Thông</label>
+                <input id="cfgTreeTarget" type="number" min="5" max="100" value="25" />
+              </div>
+            </div>
+            <div class="audio-row">
+              <label class="switch-label">
+                <input id="cfgAudioMuted" type="checkbox" />
+                <span>🔇 Tắt âm thanh toàn bộ người chơi</span>
+              </label>
+              <div class="vol-wrap">
+                <span>🔊 Âm lượng: <strong id="cfgVolText">80%</strong></span>
+                <input id="cfgAudioVol" type="range" min="0" max="100" value="80" />
+              </div>
+            </div>
+            <button id="btnSaveConfig" class="btn btn-gold btn-sm full-width" style="margin-top: 6px">💾 Áp Dụng Cấu Hình &amp; Âm Thanh</button>
+          </div>
+
+          <!-- 3. QR CODE INVITE MANAGER -->
+          <div class="card glass">
+            <div class="card-head">
+              <h2>📱 Mã QR Mời Người Chơi</h2>
+            </div>
+            <div class="qr-manager">
+              <div class="qr-mini-box">
+                <canvas id="adminQrCanvas"></canvas>
+              </div>
+              <div class="qr-controls">
+                <label for="qrUrlInput">Đường dẫn cho điện thoại quét</label>
+                <input id="qrUrlInput" type="text" />
+                <div class="btn-row">
+                  <button id="btnUpdateQr" class="btn btn-secondary btn-sm">Cập nhật QR</button>
+                  <button id="btnCopyQr" class="btn btn-accent btn-sm">📋 Copy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. LIVE CHAT & ANNOUNCEMENTS -->
+          <div class="card glass chat-card">
+            <div class="card-head">
+              <h2>📢 Thông Báo &amp; Chat Trực Tiếp</h2>
+            </div>
+            <div id="adminChatLog" class="chat-log"></div>
+            <form id="announceForm" class="inline-form">
+              <input id="announceInput" type="text" maxlength="150" placeholder="Gửi thông báo nổi bật tới toàn Làng..." />
+              <button type="submit" class="btn btn-primary btn-sm">Phát loa</button>
+            </form>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- BIG FULLSCREEN QR PROJECTION MODAL -->
+    <div id="bigQrModal" class="gate-overlay hidden">
+      <div class="gate-card glass" style="max-width: 500px">
+        <h1>📱 Quét Mã QR Vào Chơi Ngay!</h1>
+        <p class="muted" style="margin-bottom: 14px">Mở camera điện thoại quét mã để vào Ngôi Làng Giáng Sinh</p>
+        <div class="qr-mini-box" style="padding: 16px; display: inline-flex; margin-bottom: 12px">
+          <canvas id="bigQrCanvas"></canvas>
+        </div>
+        <div id="bigQrUrlLabel" style="color: #93c5fd; font-size: 16px; font-weight: 700; margin-bottom: 16px"></div>
+        <button id="closeBigQrBtn" class="btn btn-primary full-width">Đóng Màn Hình Chiếu</button>
+      </div>
+    </div>
+
+    <div id="adminToast" class="toast hidden"></div>
+    <script type="module" src="/src/admin.ts"></script>
+  </body>
+</html>

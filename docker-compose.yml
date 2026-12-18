@@ -1,0 +1,14 @@
+services:
+  lang-tuyet-nutribiz:
+    build: .
+    container_name: lang-tuyet-nutribiz
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - TZ=Asia/Ho_Chi_Minh
+      # ĐỔI MÃ PIN QUẢN TRỊ TẠI ĐÂY TRƯỚC KHI CHẠY THỰC TẾ
+      - ADMIN_PIN=2026
+    volumes:
+      - ./data:/app/data

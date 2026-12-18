@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>❄️ Làng Tuyết Nutribiz</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- LOBBY OVERLAY (Single Shared Room) -->
+    <div id="lobbyOverlay" class="overlay">
+      <div class="lobby-card glass">
+        <h1 class="lobby-title">Làng Tuyết <span>Nutribiz</span></h1>
+        <p class="lobby-subtitle">
+          Khám phá 9 khu vực Giáng Sinh, trả lời đố vui trang trí cây thông, mở hộp quà nhận vật phẩm &amp; đại chiến ném tuyết cùng mọi người!
+        </p>
+
+        <div class="form-group">
+          <label for="playerNameInput">Nickname của bạn *</label>
+          <input id="playerNameInput" type="text" maxlength="18" placeholder="VD: Minh Noel..." autocomplete="off" />
+        </div>
+
+        <div class="form-group">
+          <label>Chọn nhân vật</label>
+          <div id="skinGrid" class="skin-grid">
+            <button type="button" class="skin-btn active" data-skin="santa">
+              <span class="skin-emoji">🎅</span>
+              <span>Ông Già Noel</span>
+            </button>
+            <button type="button" class="skin-btn" data-skin="elf">
+              <span class="skin-emoji">🧝</span>
+              <span>Yêu Tinh</span>
+            </button>
+            <button type="button" class="skin-btn" data-skin="reindeer">
+              <span class="skin-emoji">🦌</span>
+              <span>Tuần Lộc</span>
+            </button>
+            <button type="button" class="skin-btn" data-skin="snowman">
+              <span class="skin-emoji">☃️</span>
+              <span>Người Tuyết</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="lobby-actions">
+          <button id="joinVillageBtn" class="btn btn-primary btn-lg full-width">
+            🎄 Vào Làng Tuyết Nutribiz
+          </button>
+        </div>
+
+        <div class="lobby-footer">
+          <div class="footer-links">
+            <a href="/admin" class="btn-link">👑 Trang Quản Trị Viên (/admin)</a>
+          </div>
+          <span class="hint-text">PC: WASD, Chuột ném tuyết, E tương tác, F pháo hoa • Điện thoại: Joystick cảm ứng</span>
+        </div>
+        <div id="lobbyError" class="error-banner hidden"></div>
+      </div>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Bar (Ultra-compact single row for Mobile & PC) -->
+      <div class="hud-top">
+        <div class="hud-left glass">
+          <span id="hudModeBadge" class="mode-badge mode-plaza">🎄</span>
+          <span id="hudPlayerCount" class="stat-pill">👥 1</span>
+          <span id="hudZoneBadge" class="zone-pill">📍 Quảng Trường Cây Thông</span>
+        </div>
+
+        <div class="hud-center">
+          <!-- Plaza status -->
+          <div id="plazaBanner" class="banner glass">
+            <span class="mode-badge mode-plaza banner-mode-tag">🎄 Quảng Trường</span>
+            <div class="tree-info">
+              <span>Lv.<strong id="hudTreeLevel">1</strong></span>
+              <div class="progress-bar">
+                <div id="hudTreeBar" class="progress-fill" style="width: 0%"></div>
+              </div>
+              <span id="hudTreeText">0/25</span>
+            </div>
+            <div id="carryIndicator" class="carry-pill hidden">✨ Mang về Cây Thông!</div>
+          </div>
+
+          <!-- Arena status -->
+          <div id="arenaBanner" class="banner glass hidden">
+            <span class="mode-badge mode-arena banner-mode-tag">❄️ Đại Chiến</span>
+            <div class="arena-scores">
+              <span class="team-score team-red">🔴<strong id="hudRedScore">0</strong></span>
+              <span class="arena-timer" id="hudTimer">02:30</span>
+              <span class="team-score team-blue"><strong id="hudBlueScore">0</strong>🔵</span>
+            </div>
+            <div id="powerupBar" class="powerup-bar"></div>
+          </div>
+        </div>
+
+        <div class="hud-right glass">
+          <button id="openWardrobeBtn" class="btn btn-icon btn-accent" title="Giỏ đồ trang trí nhân vật">
+            🎒 <span id="hudWardrobeCount" class="mini-tag">0</span>
+          </button>
+          <button id="openLeaderboardBtn" class="btn btn-icon btn-secondary" title="Bảng xếp hạng Top 3">🏆</button>
+          <button id="openGiftDrawBtn" class="btn btn-icon btn-gold" title="Mở Hộp Quà Giáng Sinh">🎁</button>
+          <button id="toggleChatMobileBtn" class="btn btn-icon btn-ghost mobile-only" title="Chat">💬</button>
+          <button id="toggleEmoteMobileBtn" class="btn btn-icon btn-ghost mobile-only" title="Biểu cảm">😊</button>
+          <button id="muteBtn" class="btn btn-icon btn-ghost" title="Bật/Tắt âm thanh">🔊</button>
+        </div>
+      </div>
+
+      <!-- Contextual Interact Prompt -->
+      <div id="interactPrompt" class="interact-prompt glass hidden">
+        Nhấn <strong>E</strong> để mở 🎁 Rương Quà Bí Mật
+      </div>
+
+      <!-- Bottom Bar -->
+      <div class="hud-bottom">
+        <!-- Chat Box -->
+        <div id="chatPanel" class="chat-panel glass">
+          <div id="chatMessages" class="chat-messages"></div>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" type="text" maxlength="120" placeholder="Nhấn Enter để chat..." autocomplete="off" />
+            <button type="submit" class="btn btn-sm btn-primary">Gửi</button>
+          </form>
+        </div>
+
+        <!-- Quick Emotes & Firework -->
+        <div id="emotePanel" class="emote-panel glass">
+          <button class="emote-btn" data-emote="🎅" title="Phím 1">🎅</button>
+          <button class="emote-btn" data-emote="🎄" title="Phím 2">🎄</button>
+          <button class="emote-btn" data-emote="❄️" title="Phím 3">❄️</button>
+          <button class="emote-btn" data-emote="🎁" title="Phím 4">🎁</button>
+          <button class="emote-btn" data-emote="😂" title="Phím 5">😂</button>
+          <button class="emote-btn" data-emote="❤️" title="Phím 6">❤️</button>
+          <div class="divider-v"></div>
+          <button id="fireworkBtn" class="btn btn-sm btn-gold" title="Bắn pháo hoa (Phím F)">🎆 Pháo Hoa</button>
+        </div>
+      </div>
+
+      <!-- Admin View-Only Spectator Bar -->
+      <div id="spectatorBar" class="spectator-bar glass hidden">
+        <span class="spec-badge">👁️ CHỈ XEM (Kéo màn hình / WASD / Cuộn zoom)</span>
+        <div id="specZoneBtns" class="spec-zones"></div>
+        <div class="spec-actions">
+          <button id="specZoomOutBtn" class="btn btn-icon btn-ghost" title="Thu nhỏ">➖</button>
+          <button id="specZoomResetBtn" class="btn btn-icon btn-ghost" title="Mặc định 100%">100%</button>
+          <button id="specZoomInBtn" class="btn btn-icon btn-ghost" title="Phóng to">➕</button>
+          <a href="/admin" class="btn btn-sm btn-gold">👑 Quản Trị</a>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div id="mobileControls" class="mobile-controls hidden">
+        <div id="joystickZone" class="joystick-zone">
+          <div class="joystick-base">
+            <div id="joystickKnob" class="joystick-knob"></div>
+          </div>
+        </div>
+        <div class="mobile-buttons">
+          <button id="mobileInteractBtn" class="mob-btn mob-gold" aria-label="Tương tác">🎁</button>
+          <button id="mobileFireworkBtn" class="mob-btn mob-purple" aria-label="Pháo hoa">🎆</button>
+          <button id="mobileThrowBtn" class="mob-btn mob-primary" aria-label="Ném tuyết">❄️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHRISTMAS QUIZ MODAL (Triggered when touching ornaments) -->
+    <div id="quizModal" class="overlay hidden">
+      <div class="modal-card glass">
+        <button id="closeQuizBtn" class="modal-close" aria-label="Đóng">✕</button>
+        <div class="modal-header">
+          <span class="modal-icon">🎄</span>
+          <div>
+            <h2>Đố Vui Giáng Sinh Nhanh!</h2>
+            <p class="modal-sub">Trả lời đúng để nhặt món đồ trang trí mang về Cây Thông nhé</p>
+          </div>
+        </div>
+        <p id="quizQuestionText" class="quiz-question"></p>
+        <div id="quizOptionsGrid" class="quiz-options"></div>
+        <div id="quizFeedback" class="info-banner hidden"></div>
+      </div>
+    </div>
+
+    <!-- QR CODE MODAL -->
+    <div id="qrModal" class="overlay hidden">
+      <div class="modal-card glass" style="max-width: 400px; text-align: center">
+        <button id="closeQrBtn" class="modal-close" aria-label="Đóng">✕</button>
+        <div class="modal-header" style="justify-content: center">
+          <span class="modal-icon">📱</span>
+          <div style="text-align: left">
+            <h2>Quét Mã QR Vào Chơi Ngay</h2>
+            <p class="modal-sub">Mở camera điện thoại quét mã bên dưới</p>
+          </div>
+        </div>
+        <div class="qr-box">
+          <canvas id="qrCanvas"></canvas>
+        </div>
+        <p id="qrUrlText" class="qr-url"></p>
+        <button id="copyQrUrlBtn" class="btn btn-gold full-width">📋 Copy Đường Dẫn Game</button>
+      </div>
+    </div>
+
+    <!-- CHRISTMAS GIFT BOX MODAL (Wish + Character Cosmetic Accessory) -->
+    <div id="giftDrawModal" class="overlay hidden">
+      <div class="modal-card glass">
+        <button id="closeGiftDrawBtn" class="modal-close" aria-label="Đóng">✕</button>
+        <div class="modal-header" style="margin-bottom: 10px">
+          <span class="modal-icon">🎁</span>
+          <div>
+            <h2>Hộp Quà Giáng Sinh</h2>
+          </div>
+        </div>
+
+        <div id="giftDrawChoiceView" style="text-align: center">
+          <div style="font-size: 52px; margin: 4px 0 10px">🎁</div>
+          <button id="openMysteryGiftBtn" class="btn btn-gold btn-lg full-width">
+            ✨ Mở Hộp Quà Giáng Sinh
+          </button>
+          <div id="giftDrawError" class="error-banner hidden"></div>
+        </div>
+
+        <div id="giftDrawResultView" class="result-view hidden">
+          <div id="resultGiftBadge" class="secret-number-box compact-gift-box">
+            <span id="resultCosmeticSlot" class="secret-label">PHỤ KIỆN TRANG TRÍ MỚI</span>
+            <div id="resultGiftNumber" class="secret-number compact-gift-name">👑 Vương Miện</div>
+            <p id="resultParticipantTag" class="secret-warning" style="margin: 0 0 8px"></p>
+            <button id="quickEquipBtn" class="btn btn-gold btn-sm">✨ Mặc Lên Ngay!</button>
+          </div>
+          <div class="wish-card compact-wish-card">
+            <div class="wish-title">💌 Lời Chúc Giáng Sinh</div>
+            <p id="resultWishText" class="wish-text"></p>
+          </div>
+          <div class="result-actions">
+            <button id="openWardrobeFromGiftBtn" class="btn btn-accent btn-sm">🎒 Giỏ Đồ</button>
+            <button id="drawDoneBtn" class="btn btn-primary btn-sm">🎄 Tiếp tục</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- WARDROBE / INVENTORY MODAL -->
+    <div id="wardrobeModal" class="overlay hidden">
+      <div class="modal-card modal-wide glass">
+        <button id="closeWardrobeBtn" class="modal-close" aria-label="Đóng">✕</button>
+        <div class="modal-header">
+          <span class="modal-icon">🎒</span>
+          <div>
+            <h2>Giỏ Đồ Trang Trí Nhân Vật</h2>
+            <p id="wardrobeSubtitle" class="modal-sub">Nhấn vào vật phẩm đã mở để mặc hoặc tháo lên nhân vật của bạn!</p>
+          </div>
+        </div>
+        <div id="wardrobeGrid" class="wardrobe-grid"></div>
+        <div class="result-actions" style="margin-top: 12px">
+          <button id="unequipAllBtn" class="btn btn-secondary">🧹 Tháo Tất Cả</button>
+          <button id="closeWardrobeDoneBtn" class="btn btn-primary">✨ Xong</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN GIFT DRAW PANEL MODAL -->
+    <div id="adminModal" class="overlay hidden">
+      <div class="modal-card modal-wide glass">
+        <button id="closeAdminBtn" class="modal-close" aria-label="Đóng">✕</button>
+        <div class="modal-header">
+          <span class="modal-icon">⚙️</span>
+          <div>
+            <h2>Quản Lý Quỹ Quà Bí Mật (Admin)</h2>
+            <p class="modal-sub">Mọi người tự điền số quà khi vào game — Admin chỉ cần bấm Mở Bốc Thăm khi vào đủ!</p>
+          </div>
+        </div>
+
+        <!-- PIN Login -->
+        <div id="adminLoginView">
+          <div class="form-group">
+            <label for="adminPinInput">Nhập Mã PIN Quản Trị (mặc định: 2026)</label>
+            <input id="adminPinInput" type="password" placeholder="Nhập mã PIN..." />
+          </div>
+          <button id="adminUnlockBtn" class="btn btn-primary btn-lg full-width">🔐 Mở Khóa Bảng Quản Trị</button>
+          <div id="adminLoginError" class="error-banner hidden"></div>
+        </div>
+
+        <!-- Admin Dashboard -->
+        <div id="adminDashboardView" class="hidden">
+          <div class="admin-status-bar">
+            <span id="adminLockState" class="status-pill">🔓 Đang chờ mọi người đăng ký số quà</span>
+            <span id="adminProgressPill" class="status-pill">Đã bốc: 0/0</span>
+            <button id="adminRefreshBtn" class="btn btn-sm btn-ghost">🔄 Tải lại danh sách</button>
+          </div>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Số Hộp Quà Đã Đăng Ký</th>
+                  <th>Nickname Người Chuẩn Bị</th>
+                  <th>Trạng Thái</th>
+                  <th id="revealColHeader" class="hidden">Số Đã Bốc</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="adminTableBody"></tbody>
+            </table>
+          </div>
+
+          <div id="adminFeedback" class="info-banner hidden"></div>
+          <div id="adminError" class="error-banner hidden"></div>
+
+          <div class="admin-actions">
+            <button id="adminLockShuffleBtn" class="btn btn-gold">🔀 Khóa &amp; Xáo Trộn (Mở Bốc Thăm)</button>
+            <button id="adminResetBtn" class="btn btn-secondary">🔄 Mở Khóa / Bốc Lại</button>
+            <button id="adminClearAllBtn" class="btn btn-danger">🗑️ Xóa Sạch Danh Sách</button>
+            <button id="adminRevealBtn" class="btn btn-ghost">👁️ Hiện Kết Quả Đối Chiếu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIVE LEADERBOARD (TOP 3 PRIZE RANK) MODAL -->
+    <div id="leaderboardModal" class="overlay hidden">
+      <div class="modal-card modal-wide glass">
+        <button id="closeLeaderboardBtn" class="modal-close" aria-label="Đóng">✕</button>
+        <div class="modal-header">
+          <span class="modal-icon">🏆</span>
+          <div>
+            <h2>Bảng Xếp Hạng — TOP 3 Trao Quà</h2>
+            <p class="modal-sub">Điểm = Ném trúng (×10) + Rã đông cứu đồng đội (×15) + Trang trí Cây Thông (×10) • Không tính Bot</p>
+          </div>
+        </div>
+        <div id="liveTop3Podium" class="podium-grid"></div>
+        <div class="standings-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Hạng</th>
+                <th>Người Chơi</th>
+                <th>⭐ Điểm</th>
+                <th>🎯 Trúng</th>
+                <th>🔥 Rã Đông</th>
+                <th>🎄 Cây Thông</th>
+              </tr>
+            </thead>
+            <tbody id="liveLeaderboardBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARENA MATCH RESULT MODAL -->
+    <div id="matchResultModal" class="overlay hidden">
+      <div class="modal-card modal-wide glass">
+        <div class="result-banner">
+          <div id="matchWinnerTitle" class="winner-title">🏆 ĐỘI ĐỎ CHIẾN THẮNG!</div>
+          <div class="final-scores">
+            <span class="team-red">🔴 <strong id="finalRedScore">0</strong></span>
+            <span>—</span>
+            <span class="team-blue"><strong id="finalBlueScore">0</strong> 🔵</span>
+          </div>
+        </div>
+        <div class="podium-section-title">🎁 BỤC VINH QUANG TOP 3 TRAO QUÀ</div>
+        <div id="matchTop3Podium" class="podium-grid"></div>
+        <div id="mvpSection" class="mvp-grid"></div>
+        <div class="standings-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Hạng</th>
+                <th>Người Chơi</th>
+                <th>Đội</th>
+                <th>⭐ Điểm</th>
+                <th>🎯 Trúng</th>
+                <th>🔥 Rã Đông</th>
+              </tr>
+            </thead>
+            <tbody id="standingsBody"></tbody>
+          </table>
+        </div>
+        <div id="matchResultHostActions" class="result-actions">
+          <button id="backToPlazaBtn" class="btn btn-gold btn-lg full-width">🎄 Về Quảng Trường Noel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZONE ENTRY BANNER -->
+    <div id="zoneEntryBanner" class="zone-entry-banner glass hidden">
+      <span id="zoneEntryEmoji" class="zone-entry-emoji">🎄</span>
+      <div class="zone-entry-text">
+        <div id="zoneEntryTitle" class="zone-entry-title">Quảng Trường Cây Thông</div>
+        <div id="zoneEntrySub" class="zone-entry-sub">Cây thông lung linh &amp; Rương Quà Bí Mật!</div>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
