@@ -1,26 +1,15 @@
 import { io, type Socket } from 'socket.io-client';
 import QRCode from 'qrcode';
-import {
-  CENTER_TREE,
-  ICE_POND,
-  MAP_HEIGHT,
-  MAP_WIDTH,
-  MAP_ZONES,
-  RECT_OBSTACLES,
-  SECRET_GIFT_CHESTS,
-} from '@shared/constants';
 import type {
   ChatMessage,
   ClientToServerEvents,
   GameConfig,
-  RoomSnapshot,
   ServerToClientEvents,
 } from '@shared/types';
 
 const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io();
 
 let adminPin = '';
-let latestSnapshot: RoomSnapshot | null = null;
 let configLoaded = false;
 
 const adminGate = document.getElementById('adminGate')!;
@@ -51,8 +40,6 @@ const bigQrModal = document.getElementById('bigQrModal')!;
 const bigQrCanvas = document.getElementById('bigQrCanvas') as HTMLCanvasElement;
 const bigQrUrlLabel = document.getElementById('bigQrUrlLabel')!;
 
-const spectatorCanvas = document.getElementById('spectatorCanvas') as HTMLCanvasElement;
-const sctx = spectatorCanvas.getContext('2d')!;
 const adminToast = document.getElementById('adminToast')!;
 let toastTimer: number | null = null;
 
@@ -213,7 +200,6 @@ document.getElementById('closeBigQrBtn')!.addEventListener('click', () => {
 
 // --- Socket.IO Spectator Listeners ---
 socket.on('room:state', (s) => {
-  latestSnapshot = s;
   const humans = s.players.filter((p) => !p.isBot);
   const bots = s.players.filter((p) => p.isBot);
 
@@ -281,101 +267,3 @@ socket.on('room:chat', (msg: ChatMessage) => {
   while (adminChatLog.children.length > 40) adminChatLog.removeChild(adminChatLog.firstChild!);
   adminChatLog.scrollTop = adminChatLog.scrollHeight;
 });
-
-// --- Live Spectator Overview Canvas (Shows all 9 zones & 50 players) ---
-function drawSpectatorMap(): void {
-  const rect = spectatorCanvas.getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.floor(rect.width * dpr);
-    const targetH = Math.floor(rect.height * dpr);
-    if (spectatorCanvas.width !== targetW || spectatorCanvas.height !== targetH) {
-      spectatorCanvas.width = targetW;
-      spectatorCanvas.height = targetH;
-    }
-    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const w = rect.width;
-    const h = rect.height;
-    const sx = w / MAP_WIDTH;
-    const sy = h / MAP_HEIGHT;
-
-    sctx.fillStyle = '#d7e8fa';
-    sctx.fillRect(0, 0, w, h);
-
-    // 9 zones
-    for (const z of MAP_ZONES) {
-      sctx.fillStyle = `${z.color}33`;
-      sctx.strokeStyle = `${z.color}88`;
-      sctx.lineWidth = 1.5;
-      sctx.beginPath();
-      sctx.arc(z.x * sx, z.y * sy, z.r * sx, 0, Math.PI * 2);
-      sctx.fill();
-      sctx.stroke();
-
-      sctx.font = 'bold 10px Segoe UI, sans-serif';
-      sctx.textAlign = 'center';
-      sctx.fillStyle = '#1e293b';
-      sctx.fillText(`${z.emoji} ${z.name}`, z.x * sx, (z.y - z.r * 0.45) * sy);
-    }
-
-    // Ice pond highlight
-    sctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-    sctx.beginPath();
-    sctx.arc(ICE_POND.x * sx, ICE_POND.y * sy, ICE_POND.r * sx, 0, Math.PI * 2);
-    sctx.fill();
-
-    // Buildings
-    sctx.fillStyle = '#7c2d12';
-    for (const r of RECT_OBSTACLES) {
-      sctx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
-    }
-
-    // Center tree
-    sctx.fillStyle = '#047857';
-    sctx.beginPath();
-    sctx.arc(CENTER_TREE.x * sx, CENTER_TREE.y * sy, CENTER_TREE.r * sx, 0, Math.PI * 2);
-    sctx.fill();
-
-    // 9 Secret Gift Chests
-    if (!latestSnapshot || latestSnapshot.mode === 'plaza') {
-      for (const c of SECRET_GIFT_CHESTS) {
-        sctx.fillStyle = '#dc2626';
-        sctx.strokeStyle = '#ffd166';
-        sctx.lineWidth = 1.5;
-        sctx.fillRect(c.x * sx - 5, c.y * sy - 4, 10, 8);
-        sctx.strokeRect(c.x * sx - 5, c.y * sy - 4, 10, 8);
-      }
-    }
-
-    // Live players & snowballs
-    if (latestSnapshot) {
-      for (const sb of latestSnapshot.snowballs) {
-        sctx.fillStyle = '#ffffff';
-        sctx.beginPath();
-        sctx.arc(sb.x * sx, sb.y * sy, 2.5, 0, Math.PI * 2);
-        sctx.fill();
-      }
-
-      for (const p of latestSnapshot.players) {
-        const px = p.x * sx;
-        const py = p.y * sy;
-        sctx.fillStyle =
-          p.team === 'red' ? '#ef4444' : p.team === 'blue' ? '#3b82f6' : p.isBot ? '#94a3b8' : '#f59e0b';
-        sctx.strokeStyle = '#0f172a';
-        sctx.lineWidth = 1.5;
-        sctx.beginPath();
-        sctx.arc(px, py, p.isBot ? 4 : 5.5, 0, Math.PI * 2);
-        sctx.fill();
-        sctx.stroke();
-
-        sctx.font = 'bold 9.5px Segoe UI, sans-serif';
-        sctx.textAlign = 'center';
-        sctx.fillStyle = '#0f172a';
-        sctx.fillText(p.name, px, py - 8);
-      }
-    }
-  }
-  window.requestAnimationFrame(drawSpectatorMap);
-}
-window.requestAnimationFrame(drawSpectatorMap);

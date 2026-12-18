@@ -25,10 +25,9 @@ body {
 }
 
 .glass {
-  background: var(--glass);
-  backdrop-filter: blur(12px);
+  background: rgba(15, 29, 56, 0.92);
   border: 1px solid var(--border);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
 }
 
 .gate-overlay {

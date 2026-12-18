@@ -3,8 +3,6 @@ import {
   CENTER_TREE,
   COSMETIC_ITEMS,
   COSMETIC_SLOT_LABELS,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   MAP_ZONES,
   SECRET_GIFT_CHESTS,
 } from '@shared/constants';
@@ -818,30 +816,13 @@ function initSpectatorMode(): void {
       updateZoomLabel();
     });
 
-    // Click on Mini-map to jump camera anywhere, or Mouse/Touch Drag to pan smoothly
+    // Mouse/Touch Drag to pan smoothly in Spectator Mode
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
 
-    const tryMiniMapJump = (clientX: number, clientY: number): boolean => {
-      const mm = renderer.getMiniMapRect(window.innerWidth);
-      if (
-        clientX >= mm.mx &&
-        clientX <= mm.mx + mm.mw &&
-        clientY >= mm.my &&
-        clientY <= mm.my + mm.mh
-      ) {
-        const wx = ((clientX - mm.mx) / mm.mw) * MAP_WIDTH;
-        const wy = ((clientY - mm.my) / mm.mh) * MAP_HEIGHT;
-        renderer.setCamera(wx, wy);
-        return true;
-      }
-      return false;
-    };
-
     canvas.addEventListener('mousedown', (e) => {
       if (!isSpectatorMode) return;
-      if (tryMiniMapJump(e.clientX, e.clientY)) return;
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -871,7 +852,6 @@ function initSpectatorMode(): void {
     canvas.addEventListener('touchstart', (e) => {
       if (!isSpectatorMode || e.touches.length !== 1) return;
       const t = e.touches[0];
-      if (tryMiniMapJump(t.clientX, t.clientY)) return;
       dragging = true;
       lastX = t.clientX;
       lastY = t.clientY;
@@ -913,7 +893,7 @@ function initSpectatorMode(): void {
       }
     }, 16);
 
-    showToast('👁️ Đã vào chế độ Chỉ Xem — Kéo màn hình, WASD hoặc bấm Mini-map để di chuyển!');
+    showToast('👁️ Đã vào chế độ Chỉ Xem — Kéo màn hình, WASD hoặc bấm 9 khu vực bên dưới để xem!');
   });
 }
 

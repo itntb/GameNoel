@@ -23,6 +23,9 @@ app.use(express.json({ limit: '1mb' }));
 const server = http.createServer(app);
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   cors: { origin: '*' },
+  perMessageDeflate: false,
+  pingInterval: 20000,
+  pingTimeout: 20000,
 });
 
 const roomManager = new RoomManager(io);

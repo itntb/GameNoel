@@ -41,27 +41,29 @@
       </header>
 
       <main class="workspace">
-        <!-- LEFT: LIVE SPECTATOR MAP + TOP 3 -->
+        <!-- LEFT: TOP 3 PRIZE RANK + LIVE CHAT & ANNOUNCEMENTS -->
         <section class="left-pane">
-          <div class="card glass spectator-card">
-            <div class="card-head">
-              <h2>📺 Quan Sát Bản Đồ Trực Tiếp (Toàn Cảnh 9 Khu Vực)</h2>
-              <span id="treeStatLabel" class="muted">🎄 Cây Thông Lv.1 (0/25)</span>
-            </div>
-            <div class="canvas-wrap">
-              <canvas id="spectatorCanvas"></canvas>
-            </div>
-          </div>
-
           <div class="card glass top3-card">
             <div class="card-head">
               <h2>🏆 TOP 3 Trao Quà Trực Tiếp (Người Chơi Thật)</h2>
+              <span id="treeStatLabel" class="muted">🎄 Cây Thông Lv.1 (0/25)</span>
             </div>
             <div id="adminTop3" class="top3-grid"></div>
           </div>
+
+          <div class="card glass chat-card">
+            <div class="card-head">
+              <h2>📢 Thông Báo &amp; Chat Trực Tiếp</h2>
+            </div>
+            <div id="adminChatLog" class="chat-log"></div>
+            <form id="announceForm" class="inline-form">
+              <input id="announceInput" type="text" maxlength="150" placeholder="Gửi thông báo nổi bật tới toàn Làng..." />
+              <button type="submit" class="btn btn-primary btn-sm">Phát loa</button>
+            </form>
+          </div>
         </section>
 
-        <!-- RIGHT: CONTROL PANELS + LIVE CHAT/ANNOUNCE -->
+        <!-- RIGHT: MODE/BOT, GAME CONFIG & AUDIO, QR CODE -->
         <aside class="right-pane">
           <!-- 1. MODE & BOT CONTROL -->
           <div class="card glass">
@@ -126,18 +128,6 @@
                 </div>
               </div>
             </div>
-          </div>
-
-          <!-- 4. LIVE CHAT & ANNOUNCEMENTS -->
-          <div class="card glass chat-card">
-            <div class="card-head">
-              <h2>📢 Thông Báo &amp; Chat Trực Tiếp</h2>
-            </div>
-            <div id="adminChatLog" class="chat-log"></div>
-            <form id="announceForm" class="inline-form">
-              <input id="announceInput" type="text" maxlength="150" placeholder="Gửi thông báo nổi bật tới toàn Làng..." />
-              <button type="submit" class="btn btn-primary btn-sm">Phát loa</button>
-            </form>
           </div>
         </aside>
       </main>

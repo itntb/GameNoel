@@ -87,8 +87,7 @@ export class Renderer {
   }
 
   private resize(): void {
-    const maxDpr = this.isLowPowerMobile() ? 1.25 : 1.5;
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const dpr = this.isLowPowerMobile() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     this.canvas.width = Math.floor(window.innerWidth * dpr);
     this.canvas.height = Math.floor(window.innerHeight * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -96,7 +95,7 @@ export class Renderer {
 
   private initSnowflakes(): void {
     this.snowflakes = [];
-    const count = this.isLowPowerMobile() ? 38 : 75;
+    const count = this.isLowPowerMobile() ? 28 : 60;
     for (let i = 0; i < count; i++) {
       this.snowflakes.push({
         x: Math.random() * window.innerWidth,
@@ -241,7 +240,7 @@ export class Renderer {
     const h = window.innerHeight;
     const ctx = this.ctx;
 
-    // Update smooth positions & camera
+    // Update smooth positions (with gentle velocity prediction for silky 60fps between 10Hz server updates)
     if (snapshot) {
       const activeIds = new Set<string>();
       for (const p of snapshot.players) {
@@ -250,7 +249,10 @@ export class Renderer {
         if (!cur || Math.hypot(p.x - cur.x, p.y - cur.y) > 220) {
           this.smoothPlayers.set(p.id, { x: p.x, y: p.y });
         } else {
-          const lerp = Math.min(1, dt * 15);
+          // Extrapolate slightly with server velocity then blend smoothly toward authoritative pos
+          cur.x += p.vx * dt * 0.55;
+          cur.y += p.vy * dt * 0.55;
+          const lerp = Math.min(1, dt * 12);
           cur.x += (p.x - cur.x) * lerp;
           cur.y += (p.y - cur.y) * lerp;
         }
@@ -360,11 +362,6 @@ export class Renderer {
 
     // Subtle atmospheric screen-edge tint matching the player's current festive zone
     this.drawZoneScreenAtmosphere(ctx, w, h, dt);
-
-    // Mini-map (when in game)
-    if (snapshot) {
-      this.drawMiniMap(ctx, snapshot, localPlayerId, w, h);
-    }
   }
 
   private emitZoneMovementParticles(
@@ -520,24 +517,16 @@ export class Renderer {
     h: number,
     dt: number
   ): void {
-    const targetAlpha = this.activeZoneId ? 0.22 : 0;
+    const targetAlpha = this.activeZoneId ? 0.14 : 0;
     this.zoneAuraAlpha += (targetAlpha - this.zoneAuraAlpha) * Math.min(1, dt * 3.5);
     if (this.zoneAuraAlpha < 0.01) return;
 
+    // Fast inset border glow (zero radialGradient allocation per frame)
     ctx.save();
-    const grad = ctx.createRadialGradient(
-      w / 2,
-      h / 2,
-      Math.min(w, h) * 0.34,
-      w / 2,
-      h / 2,
-      Math.max(w, h) * 0.72
-    );
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    grad.addColorStop(1, this.activeZoneColor);
+    ctx.strokeStyle = this.activeZoneColor;
     ctx.globalAlpha = this.zoneAuraAlpha;
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = 22;
+    ctx.strokeRect(0, 0, w, h);
     ctx.restore();
   }
 
@@ -546,22 +535,12 @@ export class Renderer {
     snapshot: RoomSnapshot | null,
     now: number
   ): void {
-    const grad = ctx.createRadialGradient(
-      CENTER_TREE.x,
-      CENTER_TREE.y,
-      160,
-      CENTER_TREE.x,
-      CENTER_TREE.y,
-      1950
-    );
-    grad.addColorStop(0, '#eef6ff');
-    grad.addColorStop(0.5, '#d9eafc');
-    grad.addColorStop(1, '#bdd6f2');
-    ctx.fillStyle = grad;
+    // Fast flat snowy ground (zero giant 3200x2400 radialGradient allocation per frame)
+    ctx.fillStyle = '#dcebfa';
     ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-    // Connecting snowy village roads from center to cardinal & diagonal zones
-    ctx.strokeStyle = 'rgba(255, 248, 225, 0.55)';
+    // Connecting snowy village roads from center to cardinal zones
+    ctx.strokeStyle = 'rgba(255, 248, 225, 0.58)';
     ctx.lineWidth = 64;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -574,7 +553,7 @@ export class Renderer {
     // Central plaza ring
     ctx.beginPath();
     ctx.arc(CENTER_TREE.x, CENTER_TREE.y + 40, 240, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 248, 220, 0.42)';
+    ctx.fillStyle = 'rgba(255, 248, 220, 0.45)';
     ctx.fill();
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(217, 179, 108, 0.5)';
@@ -602,21 +581,11 @@ export class Renderer {
     ctx.lineWidth = 10;
     ctx.strokeRect(5, 5, MAP_WIDTH - 10, MAP_HEIGHT - 10);
 
-    // Center tree glow
-    const pulse = 0.2 + Math.sin(now * 0.003) * 0.06;
-    const treeGlow = ctx.createRadialGradient(
-      CENTER_TREE.x,
-      CENTER_TREE.y,
-      25,
-      CENTER_TREE.x,
-      CENTER_TREE.y,
-      290
-    );
-    treeGlow.addColorStop(0, `rgba(255, 215, 102, ${pulse})`);
-    treeGlow.addColorStop(1, 'rgba(255, 215, 102, 0)');
-    ctx.fillStyle = treeGlow;
+    // Fast flat festive glow around center tree
+    const pulse = 0.12 + Math.sin(now * 0.003) * 0.04;
+    ctx.fillStyle = `rgba(255, 215, 102, ${pulse})`;
     ctx.beginPath();
-    ctx.arc(CENTER_TREE.x, CENTER_TREE.y, 290, 0, Math.PI * 2);
+    ctx.arc(CENTER_TREE.x, CENTER_TREE.y, 210, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -638,24 +607,22 @@ export class Renderer {
   private drawFireworkHill(ctx: CanvasRenderingContext2D, now: number): void {
     const { x, y, r } = FIREWORK_HILL;
     ctx.save();
-    const grad = ctx.createRadialGradient(x, y, 20, x, y, r);
-    grad.addColorStop(0, 'rgba(168, 85, 247, 0.22)');
-    grad.addColorStop(0.7, 'rgba(99, 102, 241, 0.1)');
-    grad.addColorStop(1, 'rgba(99, 102, 241, 0)');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.14)';
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
     ctx.fill();
 
-    // Twinkling star decals
-    ctx.font = '18px Segoe UI Emoji, sans-serif';
-    ctx.textAlign = 'center';
+    // Fast geometric twinkling stars (no emoji fillText)
+    ctx.fillStyle = '#fde047';
     for (let i = 0; i < 5; i++) {
       const a = (Math.PI * 2 * i) / 5 + now * 0.0003;
-      ctx.fillText('✨', x + Math.cos(a) * 90, y + Math.sin(a) * 90);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * 90, y + Math.sin(a) * 90, 3.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.font = 'bold 14px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#581c87';
     ctx.fillText('🎆 Đồi Pháo Hoa (Bắn Pháo Hoa x2!)', x, y + 6);
     ctx.restore();
@@ -692,18 +659,7 @@ export class Renderer {
     ctx.save();
     ctx.beginPath();
     ctx.arc(ICE_POND.x, ICE_POND.y, ICE_POND.r, 0, Math.PI * 2);
-    const grad = ctx.createRadialGradient(
-      ICE_POND.x - 45,
-      ICE_POND.y - 45,
-      30,
-      ICE_POND.x,
-      ICE_POND.y,
-      ICE_POND.r
-    );
-    grad.addColorStop(0, '#bae6fd');
-    grad.addColorStop(0.7, '#7dd3fc');
-    grad.addColorStop(1, '#38bdf8');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = '#7dd3fc';
     ctx.fill();
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#e0f2fe';
@@ -726,20 +682,10 @@ export class Renderer {
   }
 
   private drawCampfire(ctx: CanvasRenderingContext2D, now: number): void {
-    const flicker = Math.sin(now * 0.015) * 5;
-    const glow = ctx.createRadialGradient(
-      CAMPFIRE.x,
-      CAMPFIRE.y,
-      8,
-      CAMPFIRE.x,
-      CAMPFIRE.y,
-      130 + flicker
-    );
-    glow.addColorStop(0, 'rgba(251, 146, 60, 0.45)');
-    glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
-    ctx.fillStyle = glow;
+    const flicker = Math.sin(now * 0.015) * 4;
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.22)';
     ctx.beginPath();
-    ctx.arc(CAMPFIRE.x, CAMPFIRE.y, 130 + flicker, 0, Math.PI * 2);
+    ctx.arc(CAMPFIRE.x, CAMPFIRE.y, 95 + flicker, 0, Math.PI * 2);
     ctx.fill();
 
     // Cozy log benches around campfire
@@ -1543,10 +1489,15 @@ export class Renderer {
     ctx.fillStyle = isLocal ? '#ffd166' : '#ffffff';
     ctx.fillText(displayName, x, nameY + 1);
 
+    // Fast geometric HP bar pills instead of emoji hearts
     if (p.team !== 'none') {
-      const hearts = '❤️'.repeat(Math.max(0, p.hp)) + '🤍'.repeat(Math.max(0, p.maxHp - p.hp));
-      ctx.font = '11px Segoe UI Emoji, sans-serif';
-      ctx.fillText(hearts, x, y - PLAYER_RADIUS - 22);
+      const barY = y - PLAYER_RADIUS - 24;
+      for (let h = 0; h < p.maxHp; h++) {
+        ctx.fillStyle = h < p.hp ? '#ef4444' : 'rgba(255, 255, 255, 0.45)';
+        ctx.beginPath();
+        ctx.arc(x + (h - (p.maxHp - 1) / 2) * 11, barY, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     if (p.emote && p.emoteUntil > now) {

@@ -41,8 +41,8 @@ export class RoomManager {
       if (this.engine.getPlayerCount(false) > 0 || this.spectatorIds.size > 0) {
         this.engine.step(dt, now);
         this.tickCounter += 1;
-        // Simulate physics at 30Hz, broadcast state snapshots at 15Hz to halve CPU & bandwidth for 50 players
-        if (this.tickCounter % 2 === 0) {
+        // Simulate physics at 30Hz, broadcast state snapshots at 10Hz (every 3 ticks) for ultra-low CPU & mobile lag
+        if (this.tickCounter % 3 === 0) {
           this.io.to(SINGLE_ROOM_CODE).emit('room:state', this.engine.getSnapshot(now));
         }
       }
