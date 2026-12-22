@@ -171,6 +171,14 @@ export interface GameConfig {
   audioVolume: number; // 0..1
 }
 
+export interface RealPrizeWin {
+  prizeIndex: number;
+  totalPrizes: number;
+  winnerName: string;
+  claimCode: string;
+  wonAt: string;
+}
+
 export interface RoomSnapshot {
   roomCode: string;
   mode: GameMode;
@@ -188,6 +196,8 @@ export interface RoomSnapshot {
   ornaments: OrnamentState[];
   matchResult: MatchResult | null;
   config: GameConfig;
+  realPrizesTotal: number;
+  realPrizeWinners: RealPrizeWin[];
   serverTime: number;
 }
 
@@ -214,6 +224,7 @@ export interface OpenGiftResult {
   wish?: string;
   cosmetic?: CosmeticItemDef;
   isDuplicate?: boolean;
+  realPrize?: RealPrizeWin;
   error?: string;
 }
 

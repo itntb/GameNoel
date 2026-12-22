@@ -52,6 +52,7 @@ import type {
   PlayerState,
   QuizAnswerResult,
   QuizPromptPayload,
+  RealPrizeWin,
   RoomSnapshot,
   SnowballState,
   TeamId,
@@ -155,6 +156,8 @@ export class GameEngine {
   public treeLevel = 1;
   public treeOrnaments: TreeOrnament[] = [];
   public matchResult: MatchResult | null = null;
+  public readonly realPrizesTotal = 10;
+  public realPrizeWinners: RealPrizeWin[] = [];
   public config: GameConfig = {
     arenaDurationSeconds: ARENA_DURATION_SECONDS,
     freezeDurationSeconds: Math.round(FREEZE_DURATION_MS / 1000),
@@ -441,7 +444,16 @@ export class GameEngine {
     };
   }
 
-  public openGiftChest(playerId: string, now = Date.now(), roll = Math.random()): OpenGiftResult {
+  public resetRealPrizes(): void {
+    this.realPrizeWinners = [];
+  }
+
+  public openGiftChest(
+    playerId: string,
+    now = Date.now(),
+    realPrizeRoll = Math.random(),
+    cosmeticRoll = Math.random()
+  ): OpenGiftResult {
     const p = this.players.get(playerId);
     if (!p) {
       return { ok: false, error: 'Không tìm thấy người chơi.' };
@@ -449,7 +461,7 @@ export class GameEngine {
     if (this.mode !== 'plaza') {
       return { ok: false, error: 'Chỉ mở Hộp Quà khi đang ở Quảng Trường Noel!' };
     }
-    const cdMs = 15000;
+    const cdMs = 30000;
     if (p.lastGiftOpenAt > 0 && now - p.lastGiftOpenAt < cdMs) {
       const wait = Math.ceil((cdMs - (now - p.lastGiftOpenAt)) / 1000);
       return { ok: false, error: `⏳ Chờ ${wait} giây nữa để mở hộp quà tiếp nhé!` };
@@ -458,8 +470,53 @@ export class GameEngine {
     p.lastGiftOpenAt = now;
     const wish = CHRISTMAS_WISHES[Math.floor(Math.random() * CHRISTMAS_WISHES.length)];
 
-    // 50% chance to drop a purely random character cosmetic; 50% chance to receive a wish only
-    if (roll >= 0.5) {
+    // 10% chance to win 1 of 10 real-life organizer mystery prizes (max 1 per player)
+    const alreadyWonReal = this.realPrizeWinners.some(
+      (w) => w.winnerName.toLowerCase() === p.name.toLowerCase()
+    );
+    if (
+      !alreadyWonReal &&
+      this.realPrizeWinners.length < this.realPrizesTotal &&
+      realPrizeRoll < 0.1
+    ) {
+      const prizeIndex = this.realPrizeWinners.length + 1;
+      const randTag = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const claimCode = `NOEL-${String(prizeIndex).padStart(2, '0')}-${randTag}`;
+      const realPrize: RealPrizeWin = {
+        prizeIndex,
+        totalPrizes: this.realPrizesTotal,
+        winnerName: p.name,
+        claimCode,
+        wonAt: new Date(now).toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+      };
+      this.realPrizeWinners.push(realPrize);
+
+      // Celebratory fireworks around the lucky winner!
+      for (let i = 0; i < 3; i++) {
+        this.callbacks.onFirework?.({
+          id: nextId('fw'),
+          x: p.x + (Math.random() - 0.5) * 160,
+          y: p.y - 40 + (Math.random() - 0.5) * 100,
+          color: FIREWORK_COLORS[i % FIREWORK_COLORS.length],
+          launchedBy: `🎉 ${p.name} TRÚNG QUÀ BTC!`,
+        });
+      }
+      this.callbacks.onEffect?.({
+        x: p.x,
+        y: p.y - 26,
+        kind: 'secret_draw',
+        label: `🎉 ${p.name} TRÚNG QUÀ BÍ MẬT #${prizeIndex}!`,
+      });
+
+      return { ok: true, wish, realPrize };
+    }
+
+    // Otherwise: 50% chance to drop a random character cosmetic; 50% wish only
+    if (cosmeticRoll >= 0.5) {
       this.callbacks.onEffect?.({
         x: p.x,
         y: p.y - 22,
@@ -815,6 +872,8 @@ export class GameEngine {
       ornaments: this.ornaments,
       matchResult: this.matchResult,
       config: { ...this.config },
+      realPrizesTotal: this.realPrizesTotal,
+      realPrizeWinners: this.realPrizeWinners,
       serverTime: now,
     };
   }

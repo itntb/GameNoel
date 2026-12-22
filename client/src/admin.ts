@@ -23,6 +23,8 @@ const statBots = document.getElementById('statBots')!;
 const statArena = document.getElementById('statArena')!;
 const treeStatLabel = document.getElementById('treeStatLabel')!;
 const adminTop3 = document.getElementById('adminTop3')!;
+const realPrizeCount = document.getElementById('realPrizeCount')!;
+const realPrizeList = document.getElementById('realPrizeList')!;
 const adminChatLog = document.getElementById('adminChatLog')!;
 const announceForm = document.getElementById('announceForm') as HTMLFormElement;
 const announceInput = document.getElementById('announceInput') as HTMLInputElement;
@@ -198,9 +200,30 @@ document.getElementById('closeBigQrBtn')!.addEventListener('click', () => {
   bigQrModal.classList.add('hidden');
 });
 
+document.getElementById('btnResetRealPrizes')!.addEventListener('click', async () => {
+  if (!window.confirm('Reset lại kho 10 phần quà bí mật thực tế về 0/10?')) return;
+  const r = await adminPost('/api/admin/reset-real-prizes');
+  if (r.ok) showToast('🔄 Đã reset kho 10 phần quà thực tế về 0/10!');
+});
+
 // --- Socket.IO Spectator Listeners ---
 socket.on('room:state', (s) => {
   const humans = s.players.filter((p) => !p.isBot);
+
+  // Update 10 real-life organizer prizes list
+  const winners = s.realPrizeWinners || [];
+  const total = s.realPrizesTotal || 10;
+  realPrizeCount.textContent = `${winners.length}/${total} suất`;
+  if (winners.length === 0) {
+    realPrizeList.innerHTML = '<div style="color:#94a3b8;font-style:italic">Chưa có ai trúng 1 trong 10 suất quà bí mật thực tế (tỷ lệ 10%).</div>';
+  } else {
+    realPrizeList.innerHTML = winners
+      .map(
+        (w) =>
+          `<div>🎉 <strong>#${String(w.prizeIndex).padStart(2, '0')}</strong> — <strong style="color:#ffd166">${escapeHtml(w.winnerName)}</strong> • Mã: <code>${escapeHtml(w.claimCode)}</code> <span style="color:#94a3b8">(${escapeHtml(w.wonAt)})</span></div>`
+      )
+      .join('');
+  }
   const bots = s.players.filter((p) => p.isBot);
 
   statMode.textContent = s.mode === 'plaza' ? '🎄 Quảng Trường' : '❄️ Đại Chiến';

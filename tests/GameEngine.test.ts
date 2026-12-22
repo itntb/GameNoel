@@ -118,31 +118,41 @@ describe('GameEngine', () => {
     expect(blue2.thaws).toBe(1);
   });
 
-  it('opens a Plaza gift box with 50% cosmetic drop rate and allows equipping/unequipping in Wardrobe', () => {
+  it('opens a Plaza gift box with 30s cooldown, 10% real-life organizer prize (max 10), and 50% cosmetic drop', () => {
     const engine = new GameEngine('NOEL');
     engine.addPlayer('p1', 'Minh', 'santa');
+    engine.addPlayer('p2', 'Lan', 'elf');
 
-    // Lucky roll (< 0.5) drops cosmetic + wish
-    const lucky = engine.openGiftChest('p1', 10_000, 0.2);
-    expect(lucky.ok).toBe(true);
-    expect(lucky.wish).toBeTruthy();
-    expect(lucky.cosmetic).toBeDefined();
+    // Lucky 10% roll (< 0.1) wins 1 of 10 real-life organizer prizes
+    const realWin = engine.openGiftChest('p1', 10_000, 0.05, 0.9);
+    expect(realWin.ok).toBe(true);
+    expect(realWin.realPrize).toBeDefined();
+    expect(realWin.realPrize!.prizeIndex).toBe(1);
+    expect(engine.realPrizeWinners).toHaveLength(1);
 
-    const item = lucky.cosmetic!;
+    // Must wait 30s cooldown before opening again
+    const tooSoon = engine.openGiftChest('p1', 35_000, 0.5, 0.2);
+    expect(tooSoon.ok).toBe(false);
+
+    // After 30s: same player cannot win a second real prize even with roll < 0.1, falls through to cosmetic
+    const secondOpen = engine.openGiftChest('p1', 42_000, 0.01, 0.2);
+    expect(secondOpen.ok).toBe(true);
+    expect(secondOpen.realPrize).toBeUndefined();
+    expect(secondOpen.cosmetic).toBeDefined();
+    expect(engine.realPrizeWinners).toHaveLength(1);
+
+    const item = secondOpen.cosmetic!;
     expect(engine.getPlayer('p1')!.inventory).toContain(item.id);
     expect(engine.toggleCosmetic('p1', item.id)).toBe(true);
     expect(engine.getPlayer('p1')!.equipped[item.slot]).toBe(item.id);
     expect(engine.toggleCosmetic('p1', item.id)).toBe(true);
     expect(engine.getPlayer('p1')!.equipped[item.slot]).toBeUndefined();
 
-    // Must wait 15s cooldown before opening again
-    const tooSoon = engine.openGiftChest('p1', 20_000, 0.2);
-    expect(tooSoon.ok).toBe(false);
-
-    // Unlucky roll (>= 0.5) after 15s returns wish only without cosmetic
-    const unlucky = engine.openGiftChest('p1', 26_000, 0.8);
+    // Unlucky roll (>= 0.1 real, >= 0.5 cosmetic) returns wish only
+    const unlucky = engine.openGiftChest('p2', 50_000, 0.5, 0.8);
     expect(unlucky.ok).toBe(true);
     expect(unlucky.wish).toBeTruthy();
+    expect(unlucky.realPrize).toBeUndefined();
     expect(unlucky.cosmetic).toBeUndefined();
   });
 

@@ -14,7 +14,7 @@
         <h1>Quản Trị Làng Tuyết Nutribiz</h1>
         <p class="muted">Quan sát trực tiếp người chơi (không tạo nhân vật), điều khiển Đại Chiến, Cấu hình, QR Code, Âm thanh &amp; Quà Bí Mật.</p>
         <div class="form-group">
-          <label for="gatePinInput">Mã PIN Quản Trị (mặc định: 2026)</label>
+          <label for="gatePinInput">Mã PIN Quản Trị</label>
           <input id="gatePinInput" type="password" placeholder="Nhập mã PIN..." autofocus />
         </div>
         <button id="gateUnlockBtn" class="btn btn-gold btn-lg full-width">🔐 Đăng Nhập Quản Trị</button>
@@ -49,6 +49,17 @@
               <span id="treeStatLabel" class="muted">🎄 Cây Thông Lv.1 (0/25)</span>
             </div>
             <div id="adminTop3" class="top3-grid"></div>
+          </div>
+
+          <div class="card glass top3-card">
+            <div class="card-head">
+              <h2>🎁 Danh Sách Trúng 10 Quà Bí Mật Thực Tế (BTC)</h2>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span id="realPrizeCount" class="pill pill-green">0/10 suất</span>
+                <button id="btnResetRealPrizes" class="btn btn-ghost btn-sm">🔄 Reset</button>
+              </div>
+            </div>
+            <div id="realPrizeList" class="chat-log" style="max-height: 92px; margin-bottom: 0"></div>
           </div>
 
           <div class="card glass chat-card">

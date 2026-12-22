@@ -469,7 +469,16 @@ document.getElementById('openMysteryGiftBtn')!.addEventListener('click', () => {
     giftDrawResultView.classList.remove('hidden');
     resultWishText.textContent = res.wish || '';
 
-    if (res.cosmetic) {
+    if (res.realPrize) {
+      lastUnlockedCosmeticId = null;
+      resultGiftBadge.classList.remove('hidden');
+      resultCosmeticSlot.textContent = `🎉 CHÚC MỪNG TRÚNG QUÀ BÍ MẬT BTC (#${res.realPrize.prizeIndex}/${res.realPrize.totalPrizes})`;
+      resultGiftNumber.textContent = `🎅 MÃ: ${res.realPrize.claimCode}`;
+      resultParticipantTag.textContent =
+        '📸 Chụp ảnh màn hình này & liên hệ Ông Già Noel (Ban Tổ Chức) bên ngoài để bốc quà bí mật của bạn nhé!';
+      quickEquipBtn.classList.add('hidden');
+      audio.playChime(true);
+    } else if (res.cosmetic) {
       lastUnlockedCosmeticId = res.cosmetic.id;
       resultGiftBadge.classList.remove('hidden');
       resultCosmeticSlot.textContent = res.isDuplicate
@@ -477,12 +486,14 @@ document.getElementById('openMysteryGiftBtn')!.addEventListener('click', () => {
         : `✨ PHỤ KIỆN MỚI • ${COSMETIC_SLOT_LABELS[res.cosmetic.slot]}`;
       resultGiftNumber.textContent = `${res.cosmetic.emoji} ${res.cosmetic.name}`;
       resultParticipantTag.textContent = res.cosmetic.desc;
+      quickEquipBtn.classList.remove('hidden');
       quickEquipBtn.textContent = '✨ Mặc Lên Ngay!';
       quickEquipBtn.disabled = false;
       audio.playChime(true);
     } else {
       lastUnlockedCosmeticId = null;
       resultGiftBadge.classList.add('hidden');
+      quickEquipBtn.classList.add('hidden');
       audio.playChime(false);
     }
   });

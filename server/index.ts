@@ -131,6 +131,12 @@ app.post('/api/admin/announce', requireAdminPin, (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/admin/reset-real-prizes', requireAdminPin, (_req, res) => {
+  roomManager.engine.resetRealPrizes();
+  io.to(SINGLE_ROOM_CODE).emit('room:state', roomManager.engine.getSnapshot());
+  res.json({ ok: true });
+});
+
 // --- Socket.IO Real-Time Game Events (Single Shared Village) ---
 
 io.on('connection', (socket) => {
@@ -240,9 +246,14 @@ io.on('connection', (socket) => {
       return;
     }
     const result = engine.openGiftChest(socket.id);
-    if (result.ok && result.cosmetic) {
+    if (result.ok) {
       const player = engine.getPlayer(socket.id);
-      if (player) {
+      if (player && result.realPrize) {
+        roomManager.broadcastSystemMessage(
+          `🎉🎁 CHÚC MỪNG ${player.name} vừa trúng QUÀ BÍ MẬT THỰC TẾ #${result.realPrize.prizeIndex}/${result.realPrize.totalPrizes} (Mã: ${result.realPrize.claimCode})! Hãy gặp Ông Già Noel (BTC) bên ngoài để bốc quà nhé! 🎅✨`,
+          '🎅 Ông Già Noel BTC'
+        );
+      } else if (player && result.cosmetic) {
         roomManager.broadcastSystemMessage(
           `🎁 ${player.name} vừa mở Hộp Quà nhận phụ kiện ${result.cosmetic.emoji} ${result.cosmetic.name}!`,
           '🎁 Hộp Quà Noel'
