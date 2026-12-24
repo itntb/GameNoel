@@ -135,11 +135,11 @@ describe('GameEngine', () => {
     const after5s = engine.getSnapshot(t0);
     expect(after5s.plazaGiftBoxes).toHaveLength(4);
 
-    // Move p1 onto the first gift box and open it (lucky 10% roll -> real prize #1)
+    // Move p1 onto the first gift box and open it (lucky 15% roll -> real prize #1)
     const box1 = after5s.plazaGiftBoxes[0];
     p1.x = box1.x;
     p1.y = box1.y;
-    const realWin = engine.openGiftChest('p1', t0 + 100, 0.05, 0.9, box1.id);
+    const realWin = engine.openGiftChest('p1', t0 + 100, 0.12, 0.9, box1.id);
     expect(realWin.ok).toBe(true);
     expect(realWin.realPrize).toBeDefined();
     expect(realWin.realPrize!.prizeIndex).toBe(1);

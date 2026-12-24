@@ -243,7 +243,7 @@ socket.on('room:state', (s) => {
   const total = s.realPrizesTotal || 10;
   realPrizeCount.textContent = `${winners.length}/${total} suất`;
   if (winners.length === 0) {
-    realPrizeList.innerHTML = '<div style="color:#94a3b8;font-style:italic">Chưa có ai trúng 1 trong 10 suất quà bí mật thực tế (tỷ lệ 10%).</div>';
+    realPrizeList.innerHTML = '<div style="color:#94a3b8;font-style:italic">Chưa có ai trúng 1 trong 10 suất quà bí mật thực tế (tỷ lệ 15%).</div>';
   } else {
     realPrizeList.innerHTML = winners
       .map(
