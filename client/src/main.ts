@@ -1135,7 +1135,9 @@ function initSpectatorMode(): void {
 }
 
 function loop(): void {
-  renderer.render(latestSnapshot, localPlayerId);
+  if (document.visibilityState === 'visible') {
+    renderer.render(latestSnapshot, localPlayerId);
+  }
   window.requestAnimationFrame(loop);
 }
 window.requestAnimationFrame(loop);

@@ -297,6 +297,7 @@ export class GameEngine {
   public removePlayer(id: string): void {
     const existing = this.players.get(id);
     if (existing && !existing.isBot) {
+      const now = Date.now();
       this.savedSessions.set(existing.name.toLowerCase(), {
         inventory: [...existing.inventory],
         equipped: { ...existing.equipped },
@@ -308,8 +309,13 @@ export class GameEngine {
         y: existing.y,
         team: existing.team,
         mode: this.mode,
-        savedAt: Date.now(),
+        savedAt: now,
       });
+      if (this.savedSessions.size > 60) {
+        for (const [k, v] of this.savedSessions) {
+          if (now - v.savedAt > 5 * 60 * 1000) this.savedSessions.delete(k);
+        }
+      }
     }
     this.players.delete(id);
     if (this.hostId === id) {
@@ -417,6 +423,9 @@ export class GameEngine {
     const angles = isTriple ? [angle - 0.22, angle, angle + 0.22] : [angle];
 
     for (const a of angles) {
+      if (this.snowballs.length >= 160) {
+        this.snowballs.shift();
+      }
       const cos = Math.cos(a);
       const sin = Math.sin(a);
       this.snowballs.push({
@@ -958,8 +967,8 @@ export class GameEngine {
       team: s.team,
       x: Math.round(s.x * 10) / 10,
       y: Math.round(s.y * 10) / 10,
-      vx: s.vx,
-      vy: s.vy,
+      vx: Math.round(s.vx),
+      vy: Math.round(s.vy),
       radius: s.radius,
       damage: s.damage,
       isMega: s.isMega,

@@ -312,11 +312,20 @@ io.on('connection', (socket) => {
 // --- Serve Built Static Client in Production ---
 const clientDistDir = path.resolve(process.cwd(), 'dist', 'client');
 if (fs.existsSync(clientDistDir)) {
-  app.use(express.static(clientDistDir));
+  app.use(
+    '/assets',
+    express.static(path.join(clientDistDir, 'assets'), {
+      maxAge: '7d',
+      immutable: true,
+    })
+  );
+  app.use(express.static(clientDistDir, { maxAge: 0 }));
   app.get('/admin', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDistDir, 'admin.html'));
   });
   app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDistDir, 'index.html'));
   });
 }
