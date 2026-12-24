@@ -619,7 +619,7 @@ document.getElementById('openMysteryGiftBtn')!.addEventListener('click', () => {
     if (res.realPrize) {
       lastUnlockedCosmeticId = null;
       resultGiftBadge.classList.remove('hidden');
-      resultCosmeticSlot.textContent = `🎉 CHÚC MỪNG TRÚNG QUÀ BÍ MẬT BTC (#${res.realPrize.prizeIndex}/${res.realPrize.totalPrizes})`;
+      resultCosmeticSlot.textContent = `🎉 CHÚC MỪNG TRÚNG QUÀ BÍ MẬT BTC (#${res.realPrize.prizeIndex})`;
       resultGiftNumber.textContent = `🎅 MÃ: ${res.realPrize.claimCode}`;
       resultParticipantTag.textContent =
         '📸 Chụp ảnh màn hình này & liên hệ Ông Già Noel (Ban Tổ Chức) bên ngoài để bốc quà bí mật của bạn nhé!';

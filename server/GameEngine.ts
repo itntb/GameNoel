@@ -179,7 +179,7 @@ export class GameEngine {
   public matchResult: MatchResult | null = null;
   public arenaRound = 0;
   public previousArenaWinners: string[] = [];
-  public readonly realPrizesTotal = 10;
+  public readonly realPrizesTotal = 0; // 0 = unlimited real-life organizer prizes
   public realPrizeWinners: RealPrizeWin[] = [];
   public config: GameConfig = {
     arenaDurationSeconds: ARENA_DURATION_SECONDS,
@@ -522,6 +522,11 @@ export class GameEngine {
     this.arenaRound = 0;
   }
 
+  public getRealPrizeDropRate(): number {
+    // Tree Lv.1 = 10%, each +1 tree level adds +20% (capped at 100%)
+    return Math.min(1, 0.1 + Math.max(0, this.treeLevel - 1) * 0.2);
+  }
+
   public openGiftChest(
     playerId: string,
     now = Date.now(),
@@ -581,21 +586,18 @@ export class GameEngine {
     p.lastGiftOpenAt = now;
     const wish = CHRISTMAS_WISHES[Math.floor(Math.random() * CHRISTMAS_WISHES.length)];
 
-    // 20% chance to win 1 of 10 real-life organizer mystery prizes (max 1 per player)
+    // Unlimited real-life organizer mystery prizes; drop rate scales by treeLevel (Lv.1 = 10%, +20%/level)
     const alreadyWonReal = this.realPrizeWinners.some(
       (w) => w.winnerName.toLowerCase() === p.name.toLowerCase()
     );
-    if (
-      !alreadyWonReal &&
-      this.realPrizeWinners.length < this.realPrizesTotal &&
-      realPrizeRoll < 0.2
-    ) {
+    const dropRate = this.getRealPrizeDropRate();
+    if (!alreadyWonReal && realPrizeRoll < dropRate) {
       const prizeIndex = this.realPrizeWinners.length + 1;
       const randTag = Math.random().toString(36).slice(2, 6).toUpperCase();
       const claimCode = `NOEL-${String(prizeIndex).padStart(2, '0')}-${randTag}`;
       const realPrize: RealPrizeWin = {
         prizeIndex,
-        totalPrizes: this.realPrizesTotal,
+        totalPrizes: 0,
         winnerName: p.name,
         claimCode,
         wonAt: new Date(now).toLocaleTimeString('vi-VN', {
@@ -1125,8 +1127,9 @@ export class GameEngine {
     if (this.treeProgress >= this.config.treeTargetOrnaments) {
       this.treeLevel += 1;
       this.treeProgress = 0;
+      const nextRatePct = Math.round(this.getRealPrizeDropRate() * 100);
       this.callbacks.onSystemMessage?.(
-        `🎄✨ Cây Thông Khổng Lồ đã lên Cấp ${this.treeLevel}! Pháo hoa rực sáng khắp ngôi làng!`
+        `🎄✨ Cây Thông Khổng Lồ đã lên Cấp ${this.treeLevel}! Tỷ lệ rớt Quà Bí Mật BTC tăng lên ${nextRatePct}%! Pháo hoa rực sáng khắp ngôi làng!`
       );
       for (let i = 0; i < 6; i++) {
         this.callbacks.onFirework?.({

@@ -208,9 +208,9 @@ document.getElementById('closeBigQrBtn')!.addEventListener('click', () => {
 });
 
 document.getElementById('btnResetRealPrizes')!.addEventListener('click', async () => {
-  if (!window.confirm('Reset lại kho 10 phần quà bí mật thực tế về 0/10?')) return;
+  if (!window.confirm('Reset lại danh sách trúng quà bí mật thực tế về 0?')) return;
   const r = await adminPost('/api/admin/reset-real-prizes');
-  if (r.ok) showToast('🔄 Đã reset kho 10 phần quà thực tế về 0/10!');
+  if (r.ok) showToast('🔄 Đã reset danh sách trúng quà bí mật thực tế về 0!');
 });
 
 document.getElementById('btnResetArenaWinners')!.addEventListener('click', async () => {
@@ -238,12 +238,12 @@ socket.on('room:state', (s) => {
   lastAdminUiUpdate = nowPerf;
   const humans = s.players.filter((p) => !p.isBot);
 
-  // Update 10 real-life organizer prizes list
+  // Update unlimited real-life organizer prizes list + dynamic drop rate by treeLevel
   const winners = s.realPrizeWinners || [];
-  const total = s.realPrizesTotal || 10;
-  realPrizeCount.textContent = `${winners.length}/${total} suất`;
+  const dropPct = Math.min(100, 10 + Math.max(0, (s.treeLevel || 1) - 1) * 20);
+  realPrizeCount.textContent = `${winners.length} suất • Tỷ lệ ${dropPct}%`;
   if (winners.length === 0) {
-    realPrizeList.innerHTML = '<div style="color:#94a3b8;font-style:italic">Chưa có ai trúng 1 trong 10 suất quà bí mật thực tế (tỷ lệ 20%).</div>';
+    realPrizeList.innerHTML = `<div style="color:#94a3b8;font-style:italic">Chưa có ai trúng quà bí mật thực tế (Cây Thông Lv.${s.treeLevel || 1} — tỷ lệ hiện tại ${dropPct}%, không giới hạn số lượng).</div>`;
   } else {
     realPrizeList.innerHTML = winners
       .map(

@@ -265,7 +265,7 @@ io.on('connection', (socket) => {
       const player = engine.getPlayer(socket.id);
       if (player && result.realPrize) {
         roomManager.broadcastSystemMessage(
-          `🎉🎁 CHÚC MỪNG ${player.name} vừa trúng QUÀ BÍ MẬT THỰC TẾ #${result.realPrize.prizeIndex}/${result.realPrize.totalPrizes} (Mã: ${result.realPrize.claimCode})! Hãy gặp Ông Già Noel (BTC) bên ngoài để bốc quà nhé! 🎅✨`,
+          `🎉🎁 CHÚC MỪNG ${player.name} vừa trúng QUÀ BÍ MẬT THỰC TẾ #${result.realPrize.prizeIndex} (Mã: ${result.realPrize.claimCode})! Hãy gặp Ông Già Noel (BTC) bên ngoài để bốc quà nhé! 🎅✨`,
           '🎅 Ông Già Noel BTC'
         );
       } else if (player && result.cosmetic) {

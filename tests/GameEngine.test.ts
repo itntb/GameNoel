@@ -135,11 +135,12 @@ describe('GameEngine', () => {
     const after5s = engine.getSnapshot(t0);
     expect(after5s.plazaGiftBoxes).toHaveLength(4);
 
-    // Move p1 onto the first gift box and open it (lucky 20% roll -> real prize #1)
+    // Move p1 onto the first gift box and open it (Tree Lv.1 -> 10% drop rate, roll 0.08 wins #1)
     const box1 = after5s.plazaGiftBoxes[0];
     p1.x = box1.x;
     p1.y = box1.y;
-    const realWin = engine.openGiftChest('p1', t0 + 100, 0.18, 0.9, box1.id);
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.1);
+    const realWin = engine.openGiftChest('p1', t0 + 100, 0.08, 0.9, box1.id);
     expect(realWin.ok).toBe(true);
     expect(realWin.realPrize).toBeDefined();
     expect(realWin.realPrize!.prizeIndex).toBe(1);
@@ -248,6 +249,35 @@ describe('GameEngine', () => {
     expect(r3.roundNumber).toBe(3);
     expect(r3.top5.map((w) => w.name)).toEqual(['Player11', 'Player12']);
     expect(engine.previousArenaWinners).toHaveLength(12);
+  });
+
+  it('scales real prize drop rate by tree level (Lv.1=10%, +20%/level) with no 10-prize cap', () => {
+    const engine = new GameEngine('NOEL');
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.1);
+    engine.treeLevel = 2;
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.3);
+    engine.treeLevel = 3;
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.5);
+    engine.treeLevel = 6;
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(1.0);
+
+    // 12 distinct players can all win real prizes (no 10-prize limit)
+    let t = Date.now() + 6000;
+    for (let i = 1; i <= 12; i++) {
+      const p = engine.addPlayer(`w${i}`, `Winner_${i}`, 'santa');
+      if (engine.getSnapshot(t).plazaGiftBoxes.length === 0) {
+        t += 5500;
+        engine.step(0.033, t);
+      }
+      const box = engine.getSnapshot(t).plazaGiftBoxes[0];
+      p.x = box.x;
+      p.y = box.y;
+      const res = engine.openGiftChest(`w${i}`, t + 10, 0.95, 0.9, box.id);
+      expect(res.ok).toBe(true);
+      expect(res.realPrize).toBeDefined();
+      expect(res.realPrize!.prizeIndex).toBe(i);
+    }
+    expect(engine.realPrizeWinners).toHaveLength(12);
   });
 
   it('supports adding and removing AI Snow Bots', () => {
