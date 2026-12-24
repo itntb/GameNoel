@@ -24,7 +24,9 @@ const server = http.createServer(app);
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   cors: { origin: '*' },
   perMessageDeflate: false,
-  pingInterval: 20000,
+  httpCompression: false,
+  transports: ['websocket', 'polling'],
+  pingInterval: 25000,
   pingTimeout: 20000,
 });
 
@@ -137,6 +139,12 @@ app.post('/api/admin/reset-real-prizes', requireAdminPin, (_req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/admin/reset-arena-winners', requireAdminPin, (_req, res) => {
+  roomManager.engine.resetArenaWinners();
+  io.to(SINGLE_ROOM_CODE).emit('room:state', roomManager.engine.getSnapshot());
+  res.json({ ok: true });
+});
+
 // --- Socket.IO Real-Time Game Events (Single Shared Village) ---
 
 io.on('connection', (socket) => {
@@ -240,13 +248,20 @@ io.on('connection', (socket) => {
     engine.cancelQuiz(socket.id);
   });
 
-  socket.on('player:open_gift', (cb) => {
+  socket.on('player:open_gift', (payload, cb) => {
     if (!joined) {
       cb({ ok: false, error: 'Chưa tham gia phòng.' });
       return;
     }
-    const result = engine.openGiftChest(socket.id);
+    const result = engine.openGiftChest(
+      socket.id,
+      Date.now(),
+      Math.random(),
+      Math.random(),
+      payload?.giftBoxId
+    );
     if (result.ok) {
+      io.to(SINGLE_ROOM_CODE).emit('room:state', engine.getSnapshot());
       const player = engine.getPlayer(socket.id);
       if (player && result.realPrize) {
         roomManager.broadcastSystemMessage(

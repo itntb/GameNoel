@@ -14,15 +14,29 @@ export class RoomManager {
   private lastTick = Date.now();
   private tickCounter = 0;
   private spectatorIds = new Set<string>();
+  private splatWindowStart = 0;
+  private splatCountInWindow = 0;
 
   constructor(io: Server<ClientToServerEvents, ServerToClientEvents>) {
     this.io = io;
 
     this.engine = new GameEngine(SINGLE_ROOM_CODE, {
       onFirework: (event) => {
-        this.io.to(SINGLE_ROOM_CODE).emit('room:firework', event);
+        this.io.to(SINGLE_ROOM_CODE).volatile.emit('room:firework', event);
       },
       onEffect: (event) => {
+        // Always deliver important labeled effects reliably; cap unlabeled snowball splats during 50-player bursts
+        if (event.kind === 'splat' && !event.label) {
+          const now = Date.now();
+          if (now - this.splatWindowStart > 120) {
+            this.splatWindowStart = now;
+            this.splatCountInWindow = 0;
+          }
+          if (this.splatCountInWindow >= 8) return;
+          this.splatCountInWindow += 1;
+          this.io.to(SINGLE_ROOM_CODE).volatile.emit('room:effect', event);
+          return;
+        }
         this.io.to(SINGLE_ROOM_CODE).emit('room:effect', event);
       },
       onSystemMessage: (text) => {
@@ -41,9 +55,10 @@ export class RoomManager {
       if (this.engine.getPlayerCount(false) > 0 || this.spectatorIds.size > 0) {
         this.engine.step(dt, now);
         this.tickCounter += 1;
-        // Simulate physics at 30Hz, broadcast state snapshots at 10Hz (every 3 ticks) for ultra-low CPU & mobile lag
+        // Simulate physics at 30Hz, broadcast state snapshots at 10Hz via volatile emit
+        // so slow mobile clients drop stale frames instead of building up a lag queue
         if (this.tickCounter % 3 === 0) {
-          this.io.to(SINGLE_ROOM_CODE).emit('room:state', this.engine.getSnapshot(now));
+          this.io.to(SINGLE_ROOM_CODE).volatile.emit('room:state', this.engine.getSnapshot(now));
         }
       }
     }, SERVER_TICK_MS);

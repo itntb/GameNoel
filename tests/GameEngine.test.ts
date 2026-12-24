@@ -118,28 +118,58 @@ describe('GameEngine', () => {
     expect(blue2.thaws).toBe(1);
   });
 
-  it('opens a Plaza gift box with 30s cooldown, 10% real-life organizer prize (max 10), and 50% cosmetic drop', () => {
+  it('spawns Plaza gift boxes randomly in 2 zones every 5s and removes them once opened', () => {
     const engine = new GameEngine('NOEL');
-    engine.addPlayer('p1', 'Minh', 'santa');
-    engine.addPlayer('p2', 'Lan', 'elf');
+    const p1 = engine.addPlayer('p1', 'Minh', 'santa');
+    const p2 = engine.addPlayer('p2', 'Lan', 'elf');
 
-    // Lucky 10% roll (< 0.1) wins 1 of 10 real-life organizer prizes
-    const realWin = engine.openGiftChest('p1', 10_000, 0.05, 0.9);
+    // Initial spawn creates 2 boxes in 2 distinct zones
+    const initialSnap = engine.getSnapshot();
+    expect(initialSnap.plazaGiftBoxes).toHaveLength(2);
+    expect(initialSnap.plazaGiftBoxes[0].zoneId).not.toBe(initialSnap.plazaGiftBoxes[1].zoneId);
+
+    // After 5 seconds in plaza mode, 2 more boxes drop in 2 random zones
+    const t0 = Date.now() + 5100;
+    engine.step(0.033, t0);
+    const after5s = engine.getSnapshot(t0);
+    expect(after5s.plazaGiftBoxes).toHaveLength(4);
+
+    // Move p1 onto the first gift box and open it (lucky 10% roll -> real prize #1)
+    const box1 = after5s.plazaGiftBoxes[0];
+    p1.x = box1.x;
+    p1.y = box1.y;
+    const realWin = engine.openGiftChest('p1', t0 + 100, 0.05, 0.9, box1.id);
     expect(realWin.ok).toBe(true);
     expect(realWin.realPrize).toBeDefined();
     expect(realWin.realPrize!.prizeIndex).toBe(1);
     expect(engine.realPrizeWinners).toHaveLength(1);
 
-    // Must wait 30s cooldown before opening again
-    const tooSoon = engine.openGiftChest('p1', 35_000, 0.5, 0.2);
+    // Box1 is removed from the map immediately after opening
+    expect(engine.getSnapshot(t0 + 100).plazaGiftBoxes.some((b) => b.id === box1.id)).toBe(false);
+    expect(engine.getSnapshot(t0 + 100).plazaGiftBoxes).toHaveLength(3);
+
+    // Another player cannot open the already-opened box
+    p2.x = box1.x;
+    p2.y = box1.y;
+    const alreadyGone = engine.openGiftChest('p2', t0 + 200, 0.5, 0.2, box1.id);
+    expect(alreadyGone.ok).toBe(false);
+
+    // Must wait 30s cooldown before p1 can open another box
+    const box2 = engine.getSnapshot(t0 + 200).plazaGiftBoxes[0];
+    p1.x = box2.x;
+    p1.y = box2.y;
+    const tooSoon = engine.openGiftChest('p1', t0 + 20_000, 0.5, 0.2, box2.id);
     expect(tooSoon.ok).toBe(false);
+    // Box2 must still exist when cooldown blocks opening
+    expect(engine.getSnapshot(t0 + 20_000).plazaGiftBoxes.some((b) => b.id === box2.id)).toBe(true);
 
     // After 30s: same player cannot win a second real prize even with roll < 0.1, falls through to cosmetic
-    const secondOpen = engine.openGiftChest('p1', 42_000, 0.01, 0.2);
+    const secondOpen = engine.openGiftChest('p1', t0 + 32_000, 0.01, 0.2, box2.id);
     expect(secondOpen.ok).toBe(true);
     expect(secondOpen.realPrize).toBeUndefined();
     expect(secondOpen.cosmetic).toBeDefined();
     expect(engine.realPrizeWinners).toHaveLength(1);
+    expect(engine.getSnapshot(t0 + 32_000).plazaGiftBoxes.some((b) => b.id === box2.id)).toBe(false);
 
     const item = secondOpen.cosmetic!;
     expect(engine.getPlayer('p1')!.inventory).toContain(item.id);
@@ -148,12 +178,75 @@ describe('GameEngine', () => {
     expect(engine.toggleCosmetic('p1', item.id)).toBe(true);
     expect(engine.getPlayer('p1')!.equipped[item.slot]).toBeUndefined();
 
-    // Unlucky roll (>= 0.1 real, >= 0.5 cosmetic) returns wish only
-    const unlucky = engine.openGiftChest('p2', 50_000, 0.5, 0.8);
+    // Unlucky roll (>= 0.1 real, >= 0.5 cosmetic) returns wish only and removes box
+    const box3 = engine.getSnapshot(t0 + 32_000).plazaGiftBoxes[0];
+    p2.x = box3.x;
+    p2.y = box3.y;
+    const unlucky = engine.openGiftChest('p2', t0 + 40_000, 0.5, 0.8, box3.id);
     expect(unlucky.ok).toBe(true);
     expect(unlucky.wish).toBeTruthy();
     expect(unlucky.realPrize).toBeUndefined();
     expect(unlucky.cosmetic).toBeUndefined();
+    expect(engine.getSnapshot(t0 + 40_000).plazaGiftBoxes.some((b) => b.id === box3.id)).toBe(false);
+  });
+
+  it('awards Top 5 winners in Arena and excludes previous Top 5 winners in subsequent rounds', () => {
+    const engine = new GameEngine('NOEL');
+    const players = Array.from({ length: 12 }, (_, i) =>
+      engine.addPlayer(`p${i + 1}`, `Player${i + 1}`, 'santa')
+    );
+
+    // Round 1: Player1..Player5 have the highest hits
+    engine.setMode('arena', 1000);
+    players.forEach((p, idx) => {
+      p.hits = 12 - idx; // Player1=12, Player2=11, ..., Player12=1
+    });
+    engine.timeLeft = 0.01;
+    engine.step(0.05, 2000);
+
+    const r1 = engine.matchResult!;
+    expect(r1).not.toBeNull();
+    expect(r1.roundNumber).toBe(1);
+    expect(r1.top5.map((w) => w.name)).toEqual([
+      'Player1',
+      'Player2',
+      'Player3',
+      'Player4',
+      'Player5',
+    ]);
+    expect(engine.previousArenaWinners).toHaveLength(5);
+
+    // Round 2: Even if Player1..Player5 score highest again, they are excluded from Round 2 Top 5
+    engine.setMode('arena', 5000);
+    players.forEach((p, idx) => {
+      p.hits = 20 - idx; // Player1..Player5 still top scorers overall
+    });
+    engine.timeLeft = 0.01;
+    engine.step(0.05, 6000);
+
+    const r2 = engine.matchResult!;
+    expect(r2.roundNumber).toBe(2);
+    expect(r2.top5.map((w) => w.name)).toEqual([
+      'Player6',
+      'Player7',
+      'Player8',
+      'Player9',
+      'Player10',
+    ]);
+    expect(engine.previousArenaWinners).toHaveLength(10);
+
+    // Round 3: Only Player11 and Player12 remain eligible
+    engine.setMode('arena', 9000);
+    players.forEach((p, idx) => {
+      p.hits = 30 - idx;
+    });
+    engine.timeLeft = 0.01;
+    engine.step(0.05, 10000);
+
+    const r3 = engine.matchResult!;
+    expect(r3.roundNumber).toBe(3);
+    expect(r3.top5.map((w) => w.name)).toEqual(['Player11', 'Player12']);
+    expect(engine.previousArenaWinners).toHaveLength(12);
   });
 
   it('supports adding and removing AI Snow Bots', () => {
@@ -167,5 +260,32 @@ describe('GameEngine', () => {
 
     expect(engine.removeBot()).toBe(true);
     expect(engine.getPlayerCount(true)).toBe(1);
+  });
+
+  it('handles 50 concurrent players in Arena combat well within the 33ms tick budget', () => {
+    const engine = new GameEngine('NOEL');
+    for (let i = 0; i < 50; i++) {
+      engine.addPlayer(`p${i}`, `Player_${i}`, 'santa');
+    }
+    engine.setMode('arena', 1000);
+
+    // Every player moves and throws a snowball
+    let t = 5000;
+    for (let i = 0; i < 50; i++) {
+      engine.setInput(`p${i}`, { dx: 1, dy: 0.5, angle: (i * 0.2) % (Math.PI * 2) });
+      engine.throwSnowball(`p${i}`, (i * 0.2) % (Math.PI * 2), t);
+    }
+
+    const start = performance.now();
+    for (let tick = 0; tick < 30; tick++) {
+      t += 33;
+      engine.step(0.033, t);
+      if (tick % 3 === 0) {
+        engine.getSnapshot(t);
+      }
+    }
+    const elapsedMs = performance.now() - start;
+    // 30 ticks (1 full second of 50-player simulation + 10 snapshots) should take well under 100ms
+    expect(elapsedMs).toBeLessThan(100);
   });
 });

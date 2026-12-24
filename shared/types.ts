@@ -82,6 +82,15 @@ export interface GiftBoxState {
   type: PowerUpType;
 }
 
+export interface PlazaGiftBox {
+  id: string;
+  x: number;
+  y: number;
+  zoneId: string;
+  label: string;
+  spawnedAt: number;
+}
+
 export interface OrnamentState {
   id: string;
   x: number;
@@ -131,6 +140,7 @@ export interface MatchStanding {
   ornamentsHung: number;
   score: number;
   isBot: boolean;
+  alreadyWonPreviously?: boolean;
 }
 
 export interface MatchResult {
@@ -139,8 +149,9 @@ export interface MatchResult {
   blueScore: number;
   mvpHits: { name: string; count: number } | null;
   mvpThaws: { name: string; count: number } | null;
-  top3: MatchStanding[];
+  top5: MatchStanding[];
   standings: MatchStanding[];
+  roundNumber: number;
 }
 
 export interface QuizQuestion {
@@ -193,8 +204,11 @@ export interface RoomSnapshot {
   players: PlayerState[];
   snowballs: SnowballState[];
   giftBoxes: GiftBoxState[];
+  plazaGiftBoxes: PlazaGiftBox[];
   ornaments: OrnamentState[];
   matchResult: MatchResult | null;
+  arenaRound: number;
+  previousArenaWinners: string[];
   config: GameConfig;
   realPrizesTotal: number;
   realPrizeWinners: RealPrizeWin[];
@@ -242,7 +256,10 @@ export interface ClientToServerEvents {
     cb: (res: QuizAnswerResult) => void
   ) => void;
   'player:quiz_cancel': () => void;
-  'player:open_gift': (cb: (res: OpenGiftResult) => void) => void;
+  'player:open_gift': (
+    payload: { giftBoxId?: string },
+    cb: (res: OpenGiftResult) => void
+  ) => void;
   'player:toggle_cosmetic': (payload: { cosmeticId: CosmeticId }) => void;
   'player:unequip_all': () => void;
   'room:return_to_plaza': () => void;

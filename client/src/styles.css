@@ -1028,6 +1028,24 @@ textarea:focus {
   border-color: #fb923c;
 }
 
+.podium-card.rank-4,
+.podium-card.rank-5 {
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.16), rgba(16, 185, 129, 0.1));
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.won-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
 .podium-medal {
   font-size: 28px;
   line-height: 1.1;

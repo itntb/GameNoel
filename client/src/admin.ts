@@ -7,7 +7,9 @@ import type {
   ServerToClientEvents,
 } from '@shared/types';
 
-const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io();
+const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
+  transports: ['websocket', 'polling'],
+});
 
 let adminPin = '';
 let configLoaded = false;
@@ -22,7 +24,8 @@ const statPlayers = document.getElementById('statPlayers')!;
 const statBots = document.getElementById('statBots')!;
 const statArena = document.getElementById('statArena')!;
 const treeStatLabel = document.getElementById('treeStatLabel')!;
-const adminTop3 = document.getElementById('adminTop3')!;
+const adminTop5 = document.getElementById('adminTop5')!;
+const prevWinnersBar = document.getElementById('prevWinnersBar')!;
 const realPrizeCount = document.getElementById('realPrizeCount')!;
 const realPrizeList = document.getElementById('realPrizeList')!;
 const adminChatLog = document.getElementById('adminChatLog')!;
@@ -206,8 +209,18 @@ document.getElementById('btnResetRealPrizes')!.addEventListener('click', async (
   if (r.ok) showToast('🔄 Đã reset kho 10 phần quà thực tế về 0/10!');
 });
 
-// --- Socket.IO Spectator Listeners ---
+document.getElementById('btnResetArenaWinners')!.addEventListener('click', async () => {
+  if (!window.confirm('Xóa danh sách người chơi đã thắng Top 5 ở các lượt Đại Chiến trước?')) return;
+  const r = await adminPost('/api/admin/reset-arena-winners');
+  if (r.ok) showToast('🔄 Đã reset danh sách người thắng Top 5 các lượt trước!');
+});
+
+// --- Socket.IO Spectator Listeners (throttled DOM updates for 50-player rooms) ---
+let lastAdminUiUpdate = 0;
 socket.on('room:state', (s) => {
+  const nowPerf = performance.now();
+  if (nowPerf - lastAdminUiUpdate < 350) return;
+  lastAdminUiUpdate = nowPerf;
   const humans = s.players.filter((p) => !p.isBot);
 
   // Update 10 real-life organizer prizes list
@@ -251,8 +264,11 @@ socket.on('room:state', (s) => {
     configLoaded = true;
   }
 
-  // Live Top 3 human players
+  // Live Top 5 human players (excluding previous arena Top 5 winners)
+  const prevWinners = s.previousArenaWinners || [];
+  const prevKeys = new Set(prevWinners.map((n) => n.trim().toLowerCase()));
   const ranked = humans
+    .filter((p) => !prevKeys.has(p.name.trim().toLowerCase()))
     .map((p) => ({
       name: p.name,
       score: p.hits * 10 + p.thaws * 15 + p.ornamentsHung * 10,
@@ -261,24 +277,29 @@ socket.on('room:state', (s) => {
       orn: p.ornamentsHung,
     }))
     .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
+    .slice(0, 5);
 
-  const medals = ['🥇', '🥈', '🥉'];
+  const medals = ['🥇', '🥈', '🥉', '🏅', '🏅'];
   if (ranked.length === 0) {
-    adminTop3.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:12px">Đang chờ người chơi vào Ngôi Làng...</div>';
+    adminTop5.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:12px">Đang chờ người chơi hợp lệ vào Ngôi Làng...</div>';
   } else {
-    adminTop3.innerHTML = ranked
+    adminTop5.innerHTML = ranked
       .map(
         (p, i) => `
       <div class="top3-item ${i === 0 ? 'r1' : ''}">
-        <div style="font-size:22px">${medals[i]}</div>
-        <div style="font-weight:800;font-size:13.5px">${escapeHtml(p.name)}</div>
-        <div style="color:#ffd166;font-weight:700;font-size:12.5px">⭐ ${p.score}đ</div>
-        <div style="color:#94a3b8;font-size:11px">🎯${p.hits} 🔥${p.thaws} 🎄${p.orn}</div>
+        <div style="font-size:20px">${medals[i]}</div>
+        <div style="font-weight:800;font-size:12.5px;word-break:break-word">${escapeHtml(p.name)}</div>
+        <div style="color:#ffd166;font-weight:700;font-size:12px">⭐ ${p.score}đ</div>
+        <div style="color:#94a3b8;font-size:10.5px">🎯${p.hits} 🔥${p.thaws} 🎄${p.orn}</div>
       </div>`
       )
       .join('');
   }
+
+  prevWinnersBar.innerHTML =
+    prevWinners.length > 0
+      ? `✅ Đã thắng Top 5 lượt trước (tự loại khỏi lượt mới): <strong style="color:#6ee7b7">${prevWinners.map(escapeHtml).join(', ')}</strong>`
+      : 'Chưa có người chơi nào thắng Top 5 ở các lượt Đại Chiến trước.';
 });
 
 socket.on('room:chat', (msg: ChatMessage) => {

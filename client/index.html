@@ -100,8 +100,7 @@
           <button id="openWardrobeBtn" class="btn btn-icon btn-accent" title="Giỏ đồ trang trí nhân vật">
             🎒 <span id="hudWardrobeCount" class="mini-tag">0</span>
           </button>
-          <button id="openLeaderboardBtn" class="btn btn-icon btn-secondary" title="Bảng xếp hạng Top 3">🏆</button>
-          <button id="openGiftDrawBtn" class="btn btn-icon btn-gold" title="Mở Hộp Quà Giáng Sinh">🎁</button>
+          <button id="openLeaderboardBtn" class="btn btn-icon btn-secondary" title="Bảng xếp hạng Top 5">🏆</button>
           <button id="toggleChatMobileBtn" class="btn btn-icon btn-ghost mobile-only" title="Chat">💬</button>
           <button id="toggleEmoteMobileBtn" class="btn btn-icon btn-ghost mobile-only" title="Biểu cảm">😊</button>
           <button id="fullscreenBtn" class="btn btn-icon btn-ghost mobile-only" title="Toàn màn hình">⛶</button>
@@ -316,18 +315,18 @@
       </div>
     </div>
 
-    <!-- LIVE LEADERBOARD (TOP 3 PRIZE RANK) MODAL -->
+    <!-- LIVE LEADERBOARD (TOP 5 PRIZE RANK) MODAL -->
     <div id="leaderboardModal" class="overlay hidden">
       <div class="modal-card modal-wide glass">
         <button id="closeLeaderboardBtn" class="modal-close" aria-label="Đóng">✕</button>
         <div class="modal-header">
           <span class="modal-icon">🏆</span>
           <div>
-            <h2>Bảng Xếp Hạng — TOP 3 Trao Quà</h2>
-            <p class="modal-sub">Điểm = Ném trúng (×10) + Rã đông cứu đồng đội (×15) + Trang trí Cây Thông (×10) • Không tính Bot</p>
+            <h2>Bảng Xếp Hạng — TOP 5 Trao Quà</h2>
+            <p class="modal-sub">Điểm = Ném trúng (×10) + Rã đông cứu đồng đội (×15) + Trang trí Cây Thông (×10) • Không tính Bot • Tự loại người đã thắng Top 5 lượt trước</p>
           </div>
         </div>
-        <div id="liveTop3Podium" class="podium-grid"></div>
+        <div id="liveTop5Podium" class="podium-grid"></div>
         <div class="standings-wrap">
           <table class="admin-table">
             <thead>
@@ -357,8 +356,8 @@
             <span class="team-blue"><strong id="finalBlueScore">0</strong> 🔵</span>
           </div>
         </div>
-        <div class="podium-section-title">🎁 BỤC VINH QUANG TOP 3 TRAO QUÀ</div>
-        <div id="matchTop3Podium" class="podium-grid"></div>
+        <div id="matchTop5Title" class="podium-section-title">🎁 BỤC VINH QUANG TOP 5 TRAO QUÀ</div>
+        <div id="matchTop5Podium" class="podium-grid"></div>
         <div id="mvpSection" class="mvp-grid"></div>
         <div class="standings-wrap">
           <table class="admin-table">

@@ -41,14 +41,18 @@
       </header>
 
       <main class="workspace">
-        <!-- LEFT: TOP 3 PRIZE RANK + LIVE CHAT & ANNOUNCEMENTS -->
+        <!-- LEFT: TOP 5 PRIZE RANK + LIVE CHAT & ANNOUNCEMENTS -->
         <section class="left-pane">
           <div class="card glass top3-card">
             <div class="card-head">
-              <h2>🏆 TOP 3 Trao Quà Trực Tiếp (Người Chơi Thật)</h2>
-              <span id="treeStatLabel" class="muted">🎄 Cây Thông Lv.1 (0/25)</span>
+              <h2>🏆 TOP 5 Trao Quà Trực Tiếp (Người Chơi Thật)</h2>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span id="treeStatLabel" class="muted">🎄 Cây Thông Lv.1 (0/25)</span>
+                <button id="btnResetArenaWinners" class="btn btn-ghost btn-sm" title="Xóa danh sách người đã thắng Top 5 ở các lượt trước">🔄 Reset DS thắng</button>
+              </div>
             </div>
-            <div id="adminTop3" class="top3-grid"></div>
+            <div id="adminTop5" class="top5-grid"></div>
+            <div id="prevWinnersBar" class="muted" style="margin-top:6px;font-size:11.5px"></div>
           </div>
 
           <div class="card glass top3-card">

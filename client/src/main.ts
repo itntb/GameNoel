@@ -4,7 +4,7 @@ import {
   COSMETIC_ITEMS,
   COSMETIC_SLOT_LABELS,
   MAP_ZONES,
-  SECRET_GIFT_CHESTS,
+  PLAZA_GIFT_INTERACT_RADIUS,
 } from '@shared/constants';
 import type {
   CharacterSkin,
@@ -20,7 +20,9 @@ import { AudioManager } from './AudioManager';
 import { InputManager } from './InputManager';
 import { Renderer } from './Renderer';
 
-const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io();
+const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
+  transports: ['websocket', 'polling'],
+});
 const audio = new AudioManager();
 const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
@@ -31,6 +33,8 @@ let isSpectatorMode = false;
 let selectedSkin: CharacterSkin = 'santa';
 let latestSnapshot: RoomSnapshot | null = null;
 let nearSecretChest = false;
+let nearPlazaGiftBoxId: string | null = null;
+let activeGiftBoxId: string | null = null;
 let nearTreeToHang = false;
 let lastResultSignature = '';
 let activeQuizToken = '';
@@ -89,14 +93,15 @@ let lastUnlockedCosmeticId: CosmeticId | null = null;
 
 // Leaderboard & Match Result Modals
 const leaderboardModal = document.getElementById('leaderboardModal')!;
-const liveTop3Podium = document.getElementById('liveTop3Podium')!;
+const liveTop5Podium = document.getElementById('liveTop5Podium')!;
 const liveLeaderboardBody = document.getElementById('liveLeaderboardBody')!;
 
 const matchResultModal = document.getElementById('matchResultModal')!;
 const matchWinnerTitle = document.getElementById('matchWinnerTitle')!;
 const finalRedScore = document.getElementById('finalRedScore')!;
 const finalBlueScore = document.getElementById('finalBlueScore')!;
-const matchTop3Podium = document.getElementById('matchTop3Podium')!;
+const matchTop5Title = document.getElementById('matchTop5Title')!;
+const matchTop5Podium = document.getElementById('matchTop5Podium')!;
 const mvpSection = document.getElementById('mvpSection')!;
 const standingsBody = document.getElementById('standingsBody')!;
 
@@ -153,8 +158,8 @@ const inputManager = new InputManager(canvas, {
   },
   onInteract: () => {
     if (!joinedVillage || isSpectatorMode) return;
-    if (nearSecretChest && latestSnapshot?.mode === 'plaza') {
-      openGiftDrawModal();
+    if (nearSecretChest && nearPlazaGiftBoxId && latestSnapshot?.mode === 'plaza') {
+      openGiftDrawModal(nearPlazaGiftBoxId);
       return;
     }
     socket.emit('player:interact');
@@ -303,8 +308,8 @@ document.getElementById('fireworkBtn')!.addEventListener('click', () => {
 });
 
 interactPrompt.addEventListener('click', () => {
-  if (nearSecretChest && latestSnapshot?.mode === 'plaza') {
-    openGiftDrawModal();
+  if (nearSecretChest && nearPlazaGiftBoxId && latestSnapshot?.mode === 'plaza') {
+    openGiftDrawModal(nearPlazaGiftBoxId);
   } else {
     socket.emit('player:interact');
   }
@@ -372,22 +377,22 @@ document.getElementById('closeQuizBtn')!.addEventListener('click', () => {
 
 // --- Live Leaderboard Modal ---
 function renderPodiumHtml(
-  top3: { name: string; score: number; hits: number; thaws: number; ornamentsHung: number }[]
+  topList: { name: string; score: number; hits: number; thaws: number; ornamentsHung: number }[]
 ): string {
-  if (top3.length === 0) {
-    return '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:12px">Chưa có người chơi ghi điểm.</div>';
+  if (topList.length === 0) {
+    return '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:12px">Chưa có người chơi hợp lệ ghi điểm.</div>';
   }
-  const medals = ['🥇', '🥈', '🥉'];
-  const labels = ['Hạng 1', 'Hạng 2', 'Hạng 3'];
-  // Visual podium order: #2 left, #1 center (tallest), #3 right when 3 players exist
-  const order = top3.length === 3 ? [1, 0, 2] : top3.map((_, i) => i);
+  const medals = ['🥇', '🥈', '🥉', '🏅', '🏅'];
+  const labels = ['Hạng 1', 'Hạng 2', 'Hạng 3', 'Hạng 4', 'Hạng 5'];
+  // Visual podium order: #2 left, #1 center, #3 right for 3 players; sequential 1..5 otherwise
+  const order = topList.length === 3 ? [1, 0, 2] : topList.map((_, i) => i);
   return order
     .map((idx) => {
-      const p = top3[idx];
+      const p = topList[idx];
       return `
         <div class="podium-card rank-${idx + 1}">
-          <div class="podium-medal">${medals[idx]}</div>
-          <div style="font-size:11px;color:#cbd5e1;font-weight:700">${labels[idx]}</div>
+          <div class="podium-medal">${medals[idx] ?? '🏅'}</div>
+          <div style="font-size:11px;color:#cbd5e1;font-weight:700">${labels[idx] ?? `Hạng ${idx + 1}`}</div>
           <div class="podium-name">${escapeHtml(p.name)}</div>
           <div class="podium-score">⭐ ${p.score} điểm</div>
           <div class="podium-stats">🎯 ${p.hits} • 🔥 ${p.thaws} • 🎄 ${p.ornamentsHung}</div>
@@ -399,6 +404,9 @@ function renderPodiumHtml(
 
 function refreshLiveLeaderboard(): void {
   if (!latestSnapshot) return;
+  const prevWinnerKeys = new Set(
+    (latestSnapshot.previousArenaWinners || []).map((n) => n.trim().toLowerCase())
+  );
   const humans = latestSnapshot.players
     .filter((p) => !p.isBot)
     .map((p) => ({
@@ -407,16 +415,18 @@ function refreshLiveLeaderboard(): void {
       thaws: p.thaws,
       ornamentsHung: p.ornamentsHung,
       score: p.hits * 10 + p.thaws * 15 + p.ornamentsHung * 10,
+      alreadyWonPreviously: prevWinnerKeys.has(p.name.trim().toLowerCase()),
     }))
     .sort((a, b) => b.score - a.score || b.hits - a.hits || b.ornamentsHung - a.ornamentsHung);
 
-  liveTop3Podium.innerHTML = renderPodiumHtml(humans.slice(0, 3));
+  const eligibleTop5 = humans.filter((h) => !h.alreadyWonPreviously).slice(0, 5);
+  liveTop5Podium.innerHTML = renderPodiumHtml(eligibleTop5);
   liveLeaderboardBody.innerHTML = humans
     .map(
       (p, i) => `
       <tr>
         <td><strong>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}</strong></td>
-        <td><strong>${escapeHtml(p.name)}</strong></td>
+        <td><strong>${escapeHtml(p.name)}</strong>${p.alreadyWonPreviously ? '<span class="won-badge">✅ Đã thắng lượt trước</span>' : ''}</td>
         <td style="color:#ffd166;font-weight:700">${p.score}</td>
         <td>${p.hits}</td>
         <td>${p.thaws}</td>
@@ -441,14 +451,14 @@ document.getElementById('backToPlazaBtn')!.addEventListener('click', () => {
 });
 
 // --- Christmas Gift Box Modal (Wish + 50% Cosmetic Drop) ---
-function openGiftDrawModal(): void {
+function openGiftDrawModal(giftBoxId?: string | null): void {
+  activeGiftBoxId = giftBoxId ?? nearPlazaGiftBoxId;
   giftDrawError.classList.add('hidden');
   giftDrawChoiceView.classList.remove('hidden');
   giftDrawResultView.classList.add('hidden');
   giftDrawModal.classList.remove('hidden');
 }
 
-document.getElementById('openGiftDrawBtn')!.addEventListener('click', openGiftDrawModal);
 document.getElementById('closeGiftDrawBtn')!.addEventListener('click', () => {
   giftDrawModal.classList.add('hidden');
 });
@@ -458,7 +468,7 @@ document.getElementById('drawDoneBtn')!.addEventListener('click', () => {
 
 document.getElementById('openMysteryGiftBtn')!.addEventListener('click', () => {
   giftDrawError.classList.add('hidden');
-  socket.emit('player:open_gift', (res) => {
+  socket.emit('player:open_gift', { giftBoxId: activeGiftBoxId ?? undefined }, (res) => {
     if (!res.ok) {
       giftDrawError.textContent = res.error || 'Không thể mở hộp quà.';
       giftDrawError.classList.remove('hidden');
@@ -582,11 +592,17 @@ socket.on('room:chat', (msg: ChatMessage) => {
 
 socket.on('room:firework', (ev) => {
   renderer.spawnFirework(ev);
-  audio.playFirework();
+  const cam = renderer.getCameraPos();
+  if (Math.hypot(ev.x - cam.x, ev.y - cam.y) <= 1050) {
+    audio.playFirework();
+  }
 });
 
 socket.on('room:effect', (ev) => {
   renderer.spawnEffect(ev);
+  const cam = renderer.getCameraPos();
+  const nearCam = Math.hypot(ev.x - cam.x, ev.y - cam.y) <= 950;
+  if (!nearCam && ev.kind !== 'secret_draw') return;
   if (ev.kind === 'splat') audio.playSplat();
   else if (ev.kind === 'freeze') audio.playFreeze();
   else if (ev.kind === 'gift' || ev.kind === 'ornament' || ev.kind === 'secret_draw') {
@@ -615,22 +631,49 @@ function showZoneEntryBanner(emoji: string, name: string, subtitle: string, colo
   }, 2600);
 }
 
+// Dirty-checking cache to avoid redundant DOM writes 10 times/sec
+const hudCache = {
+  playerCount: -1,
+  mode: '',
+  zoneLabel: '',
+  treeLevel: -1,
+  treeText: '',
+  treePct: '',
+  carrying: false,
+  wardrobeKey: '',
+  interactHtml: '',
+  redScore: -1,
+  blueScore: -1,
+  timer: '',
+  powerups: '',
+  lastLeaderboardRefresh: 0,
+};
+
 function updateHud(s: RoomSnapshot): void {
   if (s.config) {
     audio.setGlobalAudio(s.config.audioMuted, s.config.audioVolume);
   }
-  hudPlayerCount.textContent = `👥 ${s.players.length}`;
+  if (hudCache.playerCount !== s.players.length) {
+    hudCache.playerCount = s.players.length;
+    hudPlayerCount.textContent = `👥 ${s.players.length}`;
+  }
 
   const isPlaza = s.mode === 'plaza';
-  hudModeBadge.textContent = isPlaza ? '🎄 Quảng Trường' : '❄️ Đại Chiến';
-  hudModeBadge.className = `mode-badge ${isPlaza ? 'mode-plaza' : 'mode-arena'}`;
-  plazaBanner.classList.toggle('hidden', !isPlaza);
-  arenaBanner.classList.toggle('hidden', isPlaza);
+  if (hudCache.mode !== s.mode) {
+    hudCache.mode = s.mode;
+    hudModeBadge.textContent = isPlaza ? '🎄 Quảng Trường' : '❄️ Đại Chiến';
+    hudModeBadge.className = `mode-badge ${isPlaza ? 'mode-plaza' : 'mode-arena'}`;
+    plazaBanner.classList.toggle('hidden', !isPlaza);
+    arenaBanner.classList.toggle('hidden', isPlaza);
+  }
 
   const me = s.players.find((p) => p.id === localPlayerId);
   if (me) {
     const z = detectCurrentZone(me.x, me.y);
-    hudZoneBadge.textContent = `📍 ${z.label}`;
+    if (hudCache.zoneLabel !== z.label) {
+      hudCache.zoneLabel = z.label;
+      hudZoneBadge.textContent = `📍 ${z.label}`;
+    }
     if (z.id !== currentZoneId) {
       currentZoneId = z.id;
       renderer.triggerZoneEntry(me.x, me.y, z.id, z.color);
@@ -647,43 +690,83 @@ function updateHud(s: RoomSnapshot): void {
   }
 
   if (isPlaza) {
-    hudTreeLevel.textContent = String(s.treeLevel);
-    hudTreeText.textContent = `${s.treeProgress}/${s.treeTarget}`;
-    hudTreeBar.style.width = `${Math.min(100, (s.treeProgress / s.treeTarget) * 100)}%`;
-    carryIndicator.classList.toggle('hidden', !me?.carryingOrnament);
+    if (hudCache.treeLevel !== s.treeLevel) {
+      hudCache.treeLevel = s.treeLevel;
+      hudTreeLevel.textContent = String(s.treeLevel);
+    }
+    const treeText = `${s.treeProgress}/${s.treeTarget}`;
+    if (hudCache.treeText !== treeText) {
+      hudCache.treeText = treeText;
+      hudTreeText.textContent = treeText;
+      const pct = `${Math.min(100, (s.treeProgress / s.treeTarget) * 100)}%`;
+      if (hudCache.treePct !== pct) {
+        hudCache.treePct = pct;
+        hudTreeBar.style.width = pct;
+      }
+    }
+    const carrying = Boolean(me?.carryingOrnament);
+    if (hudCache.carrying !== carrying) {
+      hudCache.carrying = carrying;
+      carryIndicator.classList.toggle('hidden', !carrying);
+    }
 
     if (me) {
-      hudWardrobeCount.textContent = String(me.inventory?.length ?? 0);
-      if (!wardrobeModal.classList.contains('hidden')) {
-        renderWardrobe();
+      const invLen = me.inventory?.length ?? 0;
+      const wKey = `${invLen}|${me.equipped?.eyewear ?? ''}|${me.equipped?.head ?? ''}|${me.equipped?.back ?? ''}|${me.equipped?.aura ?? ''}`;
+      if (hudCache.wardrobeKey !== wKey) {
+        hudCache.wardrobeKey = wKey;
+        hudWardrobeCount.textContent = String(invLen);
+        if (!wardrobeModal.classList.contains('hidden')) {
+          renderWardrobe();
+        }
       }
 
-      const nearbyChest = SECRET_GIFT_CHESTS.find(
-        (c) => Math.hypot(me.x - c.x, me.y - c.y) <= c.r + 62
+      const nearbyChest = (s.plazaGiftBoxes || []).find(
+        (c) => Math.hypot(me.x - c.x, me.y - c.y) <= PLAZA_GIFT_INTERACT_RADIUS
       );
       nearSecretChest = Boolean(nearbyChest);
+      nearPlazaGiftBoxId = nearbyChest ? nearbyChest.id : null;
       nearTreeToHang =
         Boolean(me.carryingOrnament) &&
         Math.hypot(me.x - CENTER_TREE.x, me.y - CENTER_TREE.y) <= CENTER_TREE.r + 80;
 
-      if (nearbyChest) {
-        interactPrompt.innerHTML = `Nhấn <strong>E</strong> hoặc chạm mở <strong>${nearbyChest.label || '🎁 Rương Quà Bí Mật'}</strong>`;
-        interactPrompt.classList.remove('hidden');
-      } else if (nearTreeToHang) {
-        interactPrompt.innerHTML = 'Nhấn <strong>E</strong> để treo đồ lên 🎄 <strong>Cây Thông</strong>';
-        interactPrompt.classList.remove('hidden');
-      } else {
-        interactPrompt.classList.add('hidden');
+      const nextPrompt = nearbyChest
+        ? `Nhấn <strong>E</strong> hoặc chạm mở <strong>${escapeHtml(nearbyChest.label || '🎁 Hộp Quà Bí Mật')}</strong>`
+        : nearTreeToHang
+        ? 'Nhấn <strong>E</strong> để treo đồ lên 🎄 <strong>Cây Thông</strong>'
+        : '';
+      if (hudCache.interactHtml !== nextPrompt) {
+        hudCache.interactHtml = nextPrompt;
+        if (nextPrompt) {
+          interactPrompt.innerHTML = nextPrompt;
+          interactPrompt.classList.remove('hidden');
+        } else {
+          interactPrompt.classList.add('hidden');
+        }
       }
     }
   } else {
     nearSecretChest = false;
-    interactPrompt.classList.add('hidden');
-    hudRedScore.textContent = String(s.redScore);
-    hudBlueScore.textContent = String(s.blueScore);
+    nearPlazaGiftBoxId = null;
+    if (hudCache.interactHtml !== '') {
+      hudCache.interactHtml = '';
+      interactPrompt.classList.add('hidden');
+    }
+    if (hudCache.redScore !== s.redScore) {
+      hudCache.redScore = s.redScore;
+      hudRedScore.textContent = String(s.redScore);
+    }
+    if (hudCache.blueScore !== s.blueScore) {
+      hudCache.blueScore = s.blueScore;
+      hudBlueScore.textContent = String(s.blueScore);
+    }
     const mins = Math.floor(s.timeLeft / 60);
     const secs = s.timeLeft % 60;
-    hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    const timerStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    if (hudCache.timer !== timerStr) {
+      hudCache.timer = timerStr;
+      hudTimer.textContent = timerStr;
+    }
 
     const chips: string[] = [];
     if (me) {
@@ -692,15 +775,23 @@ function updateHud(s: RoomSnapshot): void {
       if (me.speedBoostUntil > s.serverTime) chips.push('⚡');
       if (me.tripleUntil > s.serverTime) chips.push('🎄3x');
     }
-    powerupBar.innerHTML = chips.map((c) => `<span class="powerup-chip">${c}</span>`).join('');
+    const powerKey = chips.join('|');
+    if (hudCache.powerups !== powerKey) {
+      hudCache.powerups = powerKey;
+      powerupBar.innerHTML = chips.map((c) => `<span class="powerup-chip">${c}</span>`).join('');
+    }
   }
 
   if (!leaderboardModal.classList.contains('hidden')) {
-    refreshLiveLeaderboard();
+    const nowPerf = performance.now();
+    if (nowPerf - hudCache.lastLeaderboardRefresh >= 500) {
+      hudCache.lastLeaderboardRefresh = nowPerf;
+      refreshLiveLeaderboard();
+    }
   }
 
   if (s.mode === 'arena' && s.matchResult) {
-    const sig = `${s.redScore}-${s.blueScore}-${s.matchResult.winner}`;
+    const sig = `${s.matchResult.roundNumber}-${s.redScore}-${s.blueScore}-${s.matchResult.winner}`;
     if (sig !== lastResultSignature) {
       lastResultSignature = sig;
       renderMatchResult(s.matchResult);
@@ -723,7 +814,8 @@ function renderMatchResult(res: MatchResult): void {
   finalRedScore.textContent = String(res.redScore);
   finalBlueScore.textContent = String(res.blueScore);
 
-  matchTop3Podium.innerHTML = renderPodiumHtml(res.top3);
+  matchTop5Title.textContent = `🎁 BỤC VINH QUANG TOP 5 TRAO QUÀ — LƯỢT ${res.roundNumber || 1}`;
+  matchTop5Podium.innerHTML = renderPodiumHtml(res.top5);
 
   const mvps: string[] = [];
   if (res.mvpHits) {
@@ -739,7 +831,7 @@ function renderMatchResult(res: MatchResult): void {
       (st, i) => `
       <tr>
         <td><strong>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}</strong></td>
-        <td>${escapeHtml(st.name)}${st.isBot ? ' 🤖' : ''}</td>
+        <td>${escapeHtml(st.name)}${st.isBot ? ' 🤖' : ''}${st.alreadyWonPreviously ? '<span class="won-badge">✅ Đã thắng lượt trước</span>' : ''}</td>
         <td>${st.team === 'red' ? '🔴' : '🔵'}</td>
         <td style="color:#ffd166;font-weight:700">${st.score}</td>
         <td>${st.hits}</td>
@@ -787,7 +879,6 @@ function initSpectatorMode(): void {
     hud.classList.remove('hidden');
     document.getElementById('spectatorBar')!.classList.remove('hidden');
     document.getElementById('openWardrobeBtn')!.classList.add('hidden');
-    document.getElementById('openGiftDrawBtn')!.classList.add('hidden');
     document.getElementById('toggleEmoteMobileBtn')!.classList.add('hidden');
     document.getElementById('mobileControls')!.classList.add('hidden');
     emotePanel.classList.add('hidden');

@@ -13,7 +13,6 @@ import {
   PLAYER_RADIUS,
   RECT_OBSTACLES,
   RED_SPAWN,
-  SECRET_GIFT_CHESTS,
 } from '@shared/constants';
 import type {
   FireworkEvent,
@@ -71,26 +70,47 @@ export class Renderer {
   private activeZoneId: string | null = null;
   private activeZoneColor = '#fde047';
   private zoneAuraAlpha = 0;
+  private viewW = window.innerWidth;
+  private viewH = window.innerHeight;
+  private lowPowerMobile = false;
+  private nameWidthCache = new Map<string, number>();
+  private chatWidthCache = new Map<string, number>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Canvas 2D context unavailable');
     this.ctx = ctx;
-    this.initSnowflakes();
     this.resize();
+    this.initSnowflakes();
     window.addEventListener('resize', () => this.resize());
   }
 
   private isLowPowerMobile(): boolean {
-    return window.innerWidth <= 960 || window.innerHeight <= 520;
+    return this.lowPowerMobile;
   }
 
   private resize(): void {
-    const dpr = this.isLowPowerMobile() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-    this.canvas.width = Math.floor(window.innerWidth * dpr);
-    this.canvas.height = Math.floor(window.innerHeight * dpr);
+    this.viewW = window.innerWidth;
+    this.viewH = window.innerHeight;
+    this.lowPowerMobile = this.viewW <= 960 || this.viewH <= 520;
+    const dpr = this.lowPowerMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.canvas.width = Math.floor(this.viewW * dpr);
+    this.canvas.height = Math.floor(this.viewH * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  public getCameraPos(): { x: number; y: number } {
+    return { x: this.cameraX, y: this.cameraY };
+  }
+
+  private measureCached(cache: Map<string, number>, text: string): number {
+    let w = cache.get(text);
+    if (w !== undefined) return w;
+    if (cache.size > 300) cache.clear();
+    w = this.ctx.measureText(text).width;
+    cache.set(text, w);
+    return w;
   }
 
   private initSnowflakes(): void {
@@ -109,9 +129,16 @@ export class Renderer {
   }
 
   private pushParticle(p: Particle): void {
-    const cap = this.isLowPowerMobile() ? 160 : 320;
+    const cap = this.lowPowerMobile ? 110 : 220;
     if (this.particles.length >= cap) return;
     this.particles.push(p);
+  }
+
+  private pushLabel(lb: FloatingLabel): void {
+    if (this.labels.length >= 24) {
+      this.labels.shift();
+    }
+    this.labels.push(lb);
   }
 
   public setCamera(x: number, y: number): void {
@@ -143,10 +170,10 @@ export class Renderer {
 
     this.zoneAuraAlpha = 0.85;
     // Celebratory ring burst around the player upon entering a new festive zone
-    for (let i = 0; i < 20; i++) {
-      const a = (Math.PI * 2 * i) / 20;
+    for (let i = 0; i < 16; i++) {
+      const a = (Math.PI * 2 * i) / 16;
       const spd = 55 + Math.random() * 75;
-      this.particles.push({
+      this.pushParticle({
         x,
         y,
         vx: Math.cos(a) * spd,
@@ -177,7 +204,7 @@ export class Renderer {
         gravity: 95,
       });
     }
-    this.labels.push({
+    this.pushLabel({
       x: ev.x,
       y: ev.y - 16,
       text: `🎆 ${ev.launchedBy}`,
@@ -197,11 +224,13 @@ export class Renderer {
       ornament: '#34d399',
       secret_draw: '#ffd166',
     };
-    const count = ev.kind === 'secret_draw' || ev.kind === 'freeze' ? 24 : 12;
+    // Ignore far-away off-screen visual particles to keep 60fps with 50 players
+    if (!this.inView(ev.x, ev.y, 180, this.viewW, this.viewH)) return;
+    const count = ev.kind === 'secret_draw' || ev.kind === 'freeze' ? 18 : 9;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 40 + Math.random() * 120;
-      this.particles.push({
+      this.pushParticle({
         x: ev.x,
         y: ev.y,
         vx: Math.cos(a) * spd,
@@ -214,7 +243,7 @@ export class Renderer {
       });
     }
     if (ev.label) {
-      this.labels.push({
+      this.pushLabel({
         x: ev.x,
         y: ev.y - 20,
         text: ev.label,
@@ -236,8 +265,8 @@ export class Renderer {
     const dt = Math.min((nowPerf - this.lastFrameTime) / 1000, 0.05);
     this.lastFrameTime = nowPerf;
     const now = Date.now();
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = this.viewW;
+    const h = this.viewH;
     const ctx = this.ctx;
 
     // Update smooth positions (with gentle velocity prediction for silky 60fps between 10Hz server updates)
@@ -273,9 +302,9 @@ export class Renderer {
       this.cameraY = CENTER_TREE.y + 40 + Math.sin(now * 0.0002) * 70;
     }
 
-    // Campfire embers
-    if (Math.random() < dt * 12) {
-      this.particles.push({
+    // Campfire embers (only when campfire is in view)
+    if (this.inView(CAMPFIRE.x, CAMPFIRE.y, 120, w, h) && Math.random() < dt * 10) {
+      this.pushParticle({
         x: CAMPFIRE.x + (Math.random() - 0.5) * 20,
         y: CAMPFIRE.y + (Math.random() - 0.5) * 12,
         vx: (Math.random() - 0.5) * 18,
@@ -323,10 +352,17 @@ export class Renderer {
     if (this.inView(CENTER_TREE.x, CENTER_TREE.y, 260, w, h)) {
       this.drawCenterTree(ctx, snapshot, now);
     }
-    if (!snapshot || snapshot.mode === 'plaza') {
-      for (const chest of SECRET_GIFT_CHESTS) {
+    if (snapshot && snapshot.mode === 'plaza') {
+      for (const chest of snapshot.plazaGiftBoxes || []) {
         if (this.inView(chest.x, chest.y, 110, w, h)) {
-          this.drawSecretGiftChest(ctx, chest.x, chest.y, chest.label || '🎁 Rương Quà Bí Mật', now);
+          this.drawSecretGiftChest(
+            ctx,
+            chest.x,
+            chest.y,
+            chest.label || '🎁 Hộp Quà Bí Mật',
+            now,
+            chest.spawnedAt
+          );
         }
       }
     }
@@ -339,9 +375,10 @@ export class Renderer {
         })
         .sort((a, b) => a.y - b.y);
 
+      const crowdScale = visiblePlayers.length > 18 ? 0.35 : visiblePlayers.length > 10 ? 0.65 : 1;
       for (const p of visiblePlayers) {
         const pos = this.smoothPlayers.get(p.id) ?? { x: p.x, y: p.y };
-        this.emitZoneMovementParticles(p, pos.x, pos.y, dt);
+        this.emitZoneMovementParticles(p, pos.x, pos.y, dt * crowdScale);
         this.drawPlayer(ctx, p, pos.x, pos.y, p.id === localPlayerId, now);
       }
 
@@ -383,8 +420,8 @@ export class Renderer {
     }
     if (!zoneId) return;
 
-    const rate = this.isLowPowerMobile() ? (moving ? 7 : 1.5) : moving ? 12 : 3;
-    if (this.particles.length > (this.isLowPowerMobile() ? 140 : 280)) return;
+    const rate = this.lowPowerMobile ? (moving ? 5 : 1) : moving ? 9 : 2;
+    if (this.particles.length >= (this.lowPowerMobile ? 95 : 180)) return;
     if (Math.random() >= dt * rate) return;
 
     switch (zoneId) {
@@ -892,7 +929,7 @@ export class Renderer {
 
     if (snapshot) {
       for (const o of snapshot.treeOrnaments) {
-        this.drawOrnamentIcon(ctx, x + o.offsetX, y + o.offsetY, o.kind, 6.5);
+        this.drawOrnamentIcon(ctx, x + o.offsetX, y + o.offsetY, o.kind, 8.5);
       }
     }
 
@@ -908,35 +945,70 @@ export class Renderer {
     x: number,
     y: number,
     label: string,
-    now: number
+    now: number,
+    spawnedAt = 0
   ): void {
+    // Smooth sky-drop bounce when a gift box spawns randomly on the map
+    const age = spawnedAt > 0 ? Math.max(0, now - spawnedAt) : 1000;
+    let dropOffset = 0;
+    let shadowScale = 1;
+    if (age < 550) {
+      const t = age / 550;
+      const bounce =
+        t < 0.65
+          ? 1 - Math.pow(t / 0.65, 2)
+          : Math.sin(((t - 0.65) / 0.35) * Math.PI) * 0.22;
+      dropOffset = -bounce * 95;
+      shadowScale = Math.max(0.35, 1 - bounce * 0.6);
+    }
+
     const bob = Math.sin(now * 0.005 + x * 0.01) * 3;
     const pulse = 0.22 + Math.sin(now * 0.006 + y * 0.01) * 0.08;
+    const drawY = y + bob + dropOffset;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 20, 22 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     // Fast flat translucent aura (zero radialGradient allocation per frame)
     ctx.fillStyle = `rgba(255, 209, 102, ${pulse})`;
     ctx.beginPath();
-    ctx.arc(x, y, 42, 0, Math.PI * 2);
+    ctx.arc(x, drawY, 40, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#dc2626';
     ctx.strokeStyle = '#ffd166';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(x - 22, y - 18 + bob, 44, 36, 8);
+    ctx.roundRect(x - 22, drawY - 18, 44, 36, 8);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#ffd166';
-    ctx.fillRect(x - 4, y - 18 + bob, 8, 36);
-    ctx.fillRect(x - 22, y - 4 + bob, 44, 8);
+    ctx.fillRect(x - 4, drawY - 18, 8, 36);
+    ctx.fillRect(x - 22, drawY - 4, 44, 8);
+
+    // Ribbon bow on top of the gift box
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x - 7, drawY - 21, 7, 4.5, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(x + 7, drawY - 21, 7, 4.5, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, drawY - 19, 3.5, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.font = 'bold 12px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0f172a';
-    ctx.fillText(label, x + 1, y + 32);
+    ctx.fillText(label, x + 1, y + 34);
     ctx.fillStyle = '#b45309';
-    ctx.fillText(label, x, y + 31);
+    ctx.fillText(label, x, y + 33);
   }
 
   private drawGroundOrnament(
@@ -944,17 +1016,40 @@ export class Renderer {
     o: OrnamentState,
     now: number
   ): void {
-    const bob = Math.sin(now * 0.006 + o.x) * 3;
-    ctx.fillStyle = 'rgba(255, 209, 102, 0.28)';
-    ctx.beginPath();
-    ctx.arc(o.x, o.y + bob, 17, 0, Math.PI * 2);
-    ctx.fill();
-    this.drawOrnamentIcon(ctx, o.x, o.y + bob, o.kind, 11);
+    const bob = Math.sin(now * 0.0055 + o.x * 0.03) * 3.5;
+    const drawY = o.y + bob;
 
-    ctx.font = 'bold 11px Segoe UI, sans-serif';
-    ctx.textAlign = 'center';
+    // Soft ground shadow so the Christmas decoration floats nicely above the snow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(o.x, o.y + 15, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle festive sparkle halo
+    const sparkleAlpha = 0.22 + Math.sin(now * 0.008 + o.y) * 0.1;
+    ctx.strokeStyle = `rgba(255, 224, 102, ${sparkleAlpha + 0.25})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(o.x, drawY, 18, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Detailed Christmas decoration icon
+    this.drawOrnamentIcon(ctx, o.x, drawY, o.kind, 14);
+
+    // Fast vector quiz badge above ornament (avoids expensive color emoji fillText)
     ctx.fillStyle = '#0f172a';
-    ctx.fillText('❓', o.x, o.y - 16 + bob);
+    ctx.beginPath();
+    ctx.arc(o.x, drawY - 22, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.font = 'bold 10px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText('?', o.x, drawY - 21.5);
+    ctx.textBaseline = 'alphabetic';
   }
 
   private drawOrnamentIcon(
@@ -964,20 +1059,217 @@ export class Renderer {
     kind: OrnamentKind,
     r: number
   ): void {
-    const colorMap: Record<OrnamentKind, string> = {
-      bauble_red: '#ef4444',
-      bauble_gold: '#f59e0b',
-      candy_cane: '#ec4899',
-      bell: '#eab308',
-      star: '#fde047',
-    };
-    ctx.fillStyle = colorMap[kind];
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.save();
+    ctx.translate(x, y);
+
+    switch (kind) {
+      case 'bauble_red': {
+        // Gold hanging ring & cap
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = Math.max(1.2, r * 0.13);
+        ctx.beginPath();
+        ctx.arc(0, -r * 1.02, r * 0.22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-r * 0.28, -r * 0.92, r * 0.56, r * 0.28);
+
+        // Glossy crimson bauble sphere
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = Math.max(1.2, r * 0.12);
+        ctx.beginPath();
+        ctx.arc(0, r * 0.08, r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Gold decorative zigzag band
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = Math.max(1.2, r * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.72, r * 0.12);
+        ctx.lineTo(-r * 0.36, -r * 0.12);
+        ctx.lineTo(0, r * 0.16);
+        ctx.lineTo(r * 0.36, -r * 0.12);
+        ctx.lineTo(r * 0.72, r * 0.12);
+        ctx.stroke();
+
+        // White specular gloss highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.32, -r * 0.26, r * 0.22, r * 0.13, -0.6, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'bauble_gold': {
+        // Festive green Christmas wreath with red bow & berries!
+        const outerR = r * 0.88;
+        ctx.strokeStyle = '#15803d';
+        ctx.lineWidth = Math.max(3, r * 0.44);
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = Math.max(1.5, r * 0.2);
+        ctx.setLineDash([r * 0.35, r * 0.25]);
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Tiny red holly berries around wreath
+        ctx.fillStyle = '#ef4444';
+        for (let i = 0; i < 4; i++) {
+          const a = (Math.PI * 2 * i) / 4 + Math.PI / 4;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * outerR * 0.72, Math.sin(a) * outerR * 0.72, r * 0.16, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Red ribbon bow at bottom/top of wreath
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.28, -outerR * 0.72, r * 0.3, r * 0.18, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.28, -outerR * 0.72, r * 0.3, r * 0.18, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(0, -outerR * 0.72, r * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'candy_cane': {
+        // Classic J-shaped red & white peppermint Candy Cane
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Dark outline for crisp contrast on snow
+        ctx.strokeStyle = '#9f1239';
+        ctx.lineWidth = Math.max(4, r * 0.52);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.18, r * 0.9);
+        ctx.lineTo(-r * 0.18, -r * 0.35);
+        ctx.arc(r * 0.22, -r * 0.35, r * 0.4, Math.PI, 0, false);
+        ctx.stroke();
+
+        // White cane body
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(2.6, r * 0.36);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.18, r * 0.9);
+        ctx.lineTo(-r * 0.18, -r * 0.35);
+        ctx.arc(r * 0.22, -r * 0.35, r * 0.4, Math.PI, 0, false);
+        ctx.stroke();
+
+        // Red peppermint stripes
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = Math.max(2.4, r * 0.34);
+        ctx.setLineDash([r * 0.28, r * 0.28]);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.18, r * 0.85);
+        ctx.lineTo(-r * 0.18, -r * 0.35);
+        ctx.arc(r * 0.22, -r * 0.35, r * 0.4, Math.PI, 0, false);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Cute green bow on stem
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.42, r * 0.15, r * 0.26, r * 0.15, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.06, r * 0.15, r * 0.26, r * 0.15, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(-r * 0.18, r * 0.15, r * 0.13, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'bell': {
+        // Golden Christmas Jingle Bell with red ribbon bow
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = Math.max(1.2, r * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.bezierCurveTo(r * 0.65, -r * 0.65, r * 0.68, r * 0.18, r * 0.92, r * 0.56);
+        ctx.quadraticCurveTo(0, r * 0.78, -r * 0.92, r * 0.56);
+        ctx.bezierCurveTo(-r * 0.68, r * 0.18, -r * 0.65, -r * 0.65, 0, -r * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Clapper ball at bottom
+        ctx.fillStyle = '#ca8a04';
+        ctx.beginPath();
+        ctx.arc(0, r * 0.74, r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Glossy highlight on bell
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.lineWidth = Math.max(1.2, r * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.35, -r * 0.25);
+        ctx.quadraticCurveTo(-r * 0.45, r * 0.1, -r * 0.55, r * 0.32);
+        ctx.stroke();
+
+        // Red ribbon bow & green holly on top
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.42, -r * 0.62, r * 0.28, r * 0.13, -0.5, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.42, -r * 0.62, r * 0.28, r * 0.13, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.28, -r * 0.78, r * 0.28, r * 0.18, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.28, -r * 0.78, r * 0.28, r * 0.18, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.76, r * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'star': {
+        // Crisp 5-pointed Golden Christmas Star
+        const spikes = 5;
+        const outer = r * 1.05;
+        const inner = r * 0.46;
+        ctx.beginPath();
+        for (let i = 0; i < spikes * 2; i++) {
+          const rad = i % 2 === 0 ? outer : inner;
+          const angle = -Math.PI / 2 + (i * Math.PI) / spikes;
+          const px = Math.cos(angle) * rad;
+          const py = Math.sin(angle) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = Math.max(1.3, r * 0.13);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner warm gold shine
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+    }
+
+    ctx.restore();
   }
 
   private drawGiftBox(ctx: CanvasRenderingContext2D, g: GiftBoxState, now: number): void {
@@ -1444,7 +1736,7 @@ export class Renderer {
 
     // Carrying ornament indicator
     if (p.carryingOrnament) {
-      this.drawOrnamentIcon(ctx, 18, -14, p.carryingOrnament, 7);
+      this.drawOrnamentIcon(ctx, 19, -15, p.carryingOrnament, 9.5);
     }
 
     // Ice Shield bubble
@@ -1476,13 +1768,13 @@ export class Renderer {
 
     ctx.restore();
 
-    // Name tag
+    // Name tag (cached width avoids measureText every frame for 50 players)
     ctx.font = 'bold 12px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
     const nameY = y + PLAYER_RADIUS + 18;
     const displayName = p.name;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    const tw = ctx.measureText(displayName).width + 12;
+    const tw = this.measureCached(this.nameWidthCache, displayName) + 12;
     ctx.beginPath();
     ctx.roundRect(x - tw / 2, nameY - 11, tw, 16, 6);
     ctx.fill();
@@ -1507,8 +1799,9 @@ export class Renderer {
     }
 
     if (p.chatText && p.chatUntil > now) {
+      const chatClip = p.chatText.slice(0, 32);
       ctx.font = '12.5px Segoe UI, sans-serif';
-      const bw = Math.min(200, ctx.measureText(p.chatText).width + 18);
+      const bw = Math.min(200, this.measureCached(this.chatWidthCache, chatClip) + 18);
       const bx = x - bw / 2;
       const by = y - PLAYER_RADIUS - 62;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
@@ -1519,7 +1812,7 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#0f172a';
-      ctx.fillText(p.chatText.slice(0, 32), x, by + 16);
+      ctx.fillText(chatClip, x, by + 16);
     }
   }
 
@@ -1545,12 +1838,23 @@ export class Renderer {
         ctx.stroke();
       }
     } else if (auraId === 'aura_gold') {
-      ctx.font = '12px Segoe UI Emoji, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      // Fast vector 4-point gold sparkles (avoids 5 emoji fillText calls per player)
+      ctx.fillStyle = '#fde047';
       for (let i = 0; i < 5; i++) {
         const a = (Math.PI * 2 * i) / 5 + now * 0.0026;
-        ctx.fillText('✨', Math.cos(a) * radius, Math.sin(a) * radius * 0.72);
+        const sx = Math.cos(a) * radius;
+        const sy = Math.sin(a) * radius * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 4.5);
+        ctx.lineTo(sx + 1.5, sy - 1.5);
+        ctx.lineTo(sx + 4.5, sy);
+        ctx.lineTo(sx + 1.5, sy + 1.5);
+        ctx.lineTo(sx, sy + 4.5);
+        ctx.lineTo(sx - 1.5, sy + 1.5);
+        ctx.lineTo(sx - 4.5, sy);
+        ctx.lineTo(sx - 1.5, sy - 1.5);
+        ctx.closePath();
+        ctx.fill();
       }
     } else if (auraId === 'aura_rainbow') {
       const colors = ['#ef4444', '#f97316', '#fde047', '#22c55e', '#38bdf8', '#a855f7'];

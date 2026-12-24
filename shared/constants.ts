@@ -71,25 +71,10 @@ export const CENTER_TREE: CircleZone = {
   r: 72,
 };
 
-export const SECRET_GIFT_CHEST: CircleZone = {
-  id: 'secret_gift_chest',
-  x: 1600,
-  y: 1290,
-  r: 38,
-};
-
-// 9 Secret Gift Chests — 1 in EVERY festive zone so players can open gifts anywhere!
-export const SECRET_GIFT_CHESTS: CircleZone[] = [
-  { id: 'chest_plaza', x: 1600, y: 1290, r: 34, label: '🎁 Quà Quảng Trường' },
-  { id: 'chest_campfire', x: 1600, y: 585, r: 32, label: '🎁 Quà Trại Lửa' },
-  { id: 'chest_ice', x: 1600, y: 1630, r: 32, label: '🎁 Quà Hồ Băng' },
-  { id: 'chest_workshop', x: 640, y: 1265, r: 32, label: '🎁 Quà Xưởng Santa' },
-  { id: 'chest_reindeer', x: 2560, y: 1185, r: 32, label: '🎁 Quà Tuần Lộc' },
-  { id: 'chest_snowman', x: 640, y: 455, r: 32, label: '🎁 Quà Người Tuyết' },
-  { id: 'chest_candy', x: 2560, y: 455, r: 32, label: '🎁 Quà Rừng Kẹo' },
-  { id: 'chest_cocoa', x: 700, y: 1880, r: 32, label: '🎁 Quà Quán Cacao' },
-  { id: 'chest_firework', x: 2580, y: 1965, r: 32, label: '🎁 Quà Đồi Pháo Hoa' },
-];
+export const PLAZA_GIFT_SPAWN_INTERVAL_MS = 5000;
+export const PLAZA_GIFT_SPAWN_ZONES_PER_TICK = 2;
+export const PLAZA_GIFT_MAX_COUNT = 14;
+export const PLAZA_GIFT_INTERACT_RADIUS = 96;
 
 // 2. Huge Frozen Ice Skating Pond (South)
 export const ICE_POND: CircleZone = {

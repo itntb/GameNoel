@@ -17,10 +17,15 @@ import {
   INVULNERABLE_DURATION_MS,
   MAP_HEIGHT,
   MAP_WIDTH,
+  MAP_ZONES,
   MAX_BOTS_PER_ROOM,
   MEGA_SNOWBALL_RADIUS,
   ORNAMENT_KINDS,
   PINE_TREES,
+  PLAZA_GIFT_INTERACT_RADIUS,
+  PLAZA_GIFT_MAX_COUNT,
+  PLAZA_GIFT_SPAWN_INTERVAL_MS,
+  PLAZA_GIFT_SPAWN_ZONES_PER_TICK,
   PLAYER_MAX_HP,
   PLAYER_RADIUS,
   PLAYER_SPEED,
@@ -35,6 +40,7 @@ import {
   SNOWBALL_RADIUS,
   SNOWBALL_SPEED,
   TREE_TARGET_ORNAMENTS,
+  type NamedZone,
 } from '../shared/constants.js';
 import type {
   CharacterSkin,
@@ -50,6 +56,7 @@ import type {
   OrnamentState,
   PlayerInputPayload,
   PlayerState,
+  PlazaGiftBox,
   QuizAnswerResult,
   QuizPromptPayload,
   RealPrizeWin,
@@ -156,6 +163,8 @@ export class GameEngine {
   public treeLevel = 1;
   public treeOrnaments: TreeOrnament[] = [];
   public matchResult: MatchResult | null = null;
+  public arenaRound = 0;
+  public previousArenaWinners: string[] = [];
   public readonly realPrizesTotal = 10;
   public realPrizeWinners: RealPrizeWin[] = [];
   public config: GameConfig = {
@@ -169,8 +178,11 @@ export class GameEngine {
   private players = new Map<string, InternalPlayer>();
   private snowballs: InternalSnowball[] = [];
   private giftBoxes: GiftBoxState[] = [];
+  private plazaGiftBoxes: PlazaGiftBox[] = [];
   private ornaments: OrnamentState[] = [];
+  private previousArenaWinnerKeys = new Set<string>();
   private lastGiftSpawnAt = 0;
+  private lastPlazaGiftSpawnAt = 0;
   private lastOrnamentSpawnAt = 0;
   private callbacks: EngineCallbacks;
 
@@ -178,6 +190,9 @@ export class GameEngine {
     this.roomCode = roomCode;
     this.callbacks = callbacks;
     this.spawnInitialOrnaments();
+    const now = Date.now();
+    this.spawnPlazaGiftBoxesInRandomZones(now);
+    this.lastPlazaGiftSpawnAt = now;
   }
 
   public getPlayerCount(includeBots = false): number {
@@ -448,11 +463,18 @@ export class GameEngine {
     this.realPrizeWinners = [];
   }
 
+  public resetArenaWinners(): void {
+    this.previousArenaWinnerKeys.clear();
+    this.previousArenaWinners = [];
+    this.arenaRound = 0;
+  }
+
   public openGiftChest(
     playerId: string,
     now = Date.now(),
     realPrizeRoll = Math.random(),
-    cosmeticRoll = Math.random()
+    cosmeticRoll = Math.random(),
+    giftBoxId?: string
   ): OpenGiftResult {
     const p = this.players.get(playerId);
     if (!p) {
@@ -461,11 +483,47 @@ export class GameEngine {
     if (this.mode !== 'plaza') {
       return { ok: false, error: 'Chỉ mở Hộp Quà khi đang ở Quảng Trường Noel!' };
     }
+
+    const maxReach = PLAZA_GIFT_INTERACT_RADIUS + 40;
+    let targetIdx = -1;
+    if (giftBoxId) {
+      targetIdx = this.plazaGiftBoxes.findIndex((b) => b.id === giftBoxId);
+      if (targetIdx === -1) {
+        return {
+          ok: false,
+          error: '🎁 Hộp quà này vừa được người khác mở rồi! Hãy tìm hộp quà mới nhé!',
+        };
+      }
+      const box = this.plazaGiftBoxes[targetIdx];
+      if (Math.hypot(p.x - box.x, p.y - box.y) > maxReach) {
+        return { ok: false, error: '🎁 Hãy lại gần hộp quà hơn để mở nhé!' };
+      }
+    } else {
+      let bestDist = maxReach;
+      for (let i = 0; i < this.plazaGiftBoxes.length; i++) {
+        const b = this.plazaGiftBoxes[i];
+        const d = Math.hypot(p.x - b.x, p.y - b.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          targetIdx = i;
+        }
+      }
+      if (targetIdx === -1) {
+        return {
+          ok: false,
+          error: '🎁 Hãy chạy đến gần một Hộp Quà đang rơi trên bản đồ để mở nhé!',
+        };
+      }
+    }
+
     const cdMs = 30000;
     if (p.lastGiftOpenAt > 0 && now - p.lastGiftOpenAt < cdMs) {
       const wait = Math.ceil((cdMs - (now - p.lastGiftOpenAt)) / 1000);
       return { ok: false, error: `⏳ Chờ ${wait} giây nữa để mở hộp quà tiếp nhé!` };
     }
+
+    // Remove the opened gift box from the map
+    this.plazaGiftBoxes.splice(targetIdx, 1);
 
     p.lastGiftOpenAt = now;
     const wish = CHRISTMAS_WISHES[Math.floor(Math.random() * CHRISTMAS_WISHES.length)];
@@ -604,6 +662,8 @@ export class GameEngine {
 
     const allPlayers = Array.from(this.players.values());
     if (mode === 'arena') {
+      this.arenaRound += 1;
+      this.plazaGiftBoxes = [];
       const shuffled = [...allPlayers].sort(() => Math.random() - 0.5);
       shuffled.forEach((p, idx) => {
         p.team = idx % 2 === 0 ? 'red' : 'blue';
@@ -611,7 +671,7 @@ export class GameEngine {
       });
       this.lastGiftSpawnAt = now;
       this.callbacks.onSystemMessage?.(
-        '❄️ Đại Chiến Ném Tuyết bắt đầu! Đội Đỏ vs Đội Xanh — Ném tuyết & giải cứu đồng đội!'
+        `❄️ Đại Chiến Ném Tuyết Lượt ${this.arenaRound} bắt đầu! Đội Đỏ vs Đội Xanh — Top 5 điểm cao nhất (chưa thắng lượt trước) sẽ chiến thắng!`
       );
     } else {
       for (const p of allPlayers) {
@@ -619,8 +679,11 @@ export class GameEngine {
         this.resetPlayerForMode(p, now);
       }
       this.spawnInitialOrnaments();
+      this.plazaGiftBoxes = [];
+      this.spawnPlazaGiftBoxesInRandomZones(now);
+      this.lastPlazaGiftSpawnAt = now;
       this.callbacks.onSystemMessage?.(
-        '🎄 Đã trở lại Quảng Trường Noel! Khám phá 9 khu vực, trả lời đố vui nhặt đồ trang trí và mở Rương Quà Bí Mật nhé!'
+        '🎄 Đã trở lại Quảng Trường Noel! Hộp quà sẽ rơi ngẫu nhiên mỗi 5 giây ở 2 khu vực bất kỳ — mau đi săn quà & trang trí Cây Thông nhé!'
       );
     }
   }
@@ -640,6 +703,10 @@ export class GameEngine {
       if (this.ornaments.length < 16 && now - this.lastOrnamentSpawnAt > 2500) {
         this.spawnOrnament();
         this.lastOrnamentSpawnAt = now;
+      }
+      if (now - this.lastPlazaGiftSpawnAt >= PLAZA_GIFT_SPAWN_INTERVAL_MS) {
+        this.spawnPlazaGiftBoxesInRandomZones(now);
+        this.lastPlazaGiftSpawnAt = now;
       }
     } else if (this.mode === 'arena' && !this.matchResult) {
       if (this.giftBoxes.length < 10 && now - this.lastGiftSpawnAt > 3500) {
@@ -869,8 +936,11 @@ export class GameEngine {
       players,
       snowballs,
       giftBoxes: this.giftBoxes,
+      plazaGiftBoxes: this.plazaGiftBoxes,
       ornaments: this.ornaments,
       matchResult: this.matchResult,
+      arenaRound: this.arenaRound,
+      previousArenaWinners: [...this.previousArenaWinners],
       config: { ...this.config },
       realPrizesTotal: this.realPrizesTotal,
       realPrizeWinners: this.realPrizeWinners,
@@ -1028,22 +1098,39 @@ export class GameEngine {
 
     const list = Array.from(this.players.values());
     const standings = list
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        skin: p.skin,
-        team: p.team,
-        hits: p.hits,
-        thaws: p.thaws,
-        ornamentsHung: p.ornamentsHung,
-        score: p.hits * 10 + p.thaws * 15,
-        isBot: p.isBot,
-      }))
+      .map((p) => {
+        const key = p.name.trim().toLowerCase();
+        return {
+          id: p.id,
+          name: p.name,
+          skin: p.skin,
+          team: p.team,
+          hits: p.hits,
+          thaws: p.thaws,
+          ornamentsHung: p.ornamentsHung,
+          score: p.hits * 10 + p.thaws * 15,
+          isBot: p.isBot,
+          alreadyWonPreviously: !p.isBot && this.previousArenaWinnerKeys.has(key),
+        };
+      })
       .sort((a, b) => b.score - a.score || b.hits - a.hits || b.thaws - a.thaws);
 
-    // Top 3 prize winners prioritize real human players (so AI bots don't steal prizes)
+    // Top 5 prize winners prioritize real human players and exclude anyone who already won Top 5 in previous rounds
     const humanStandings = standings.filter((s) => !s.isBot);
-    const top3 = (humanStandings.length > 0 ? humanStandings : standings).slice(0, 3);
+    const eligiblePool =
+      humanStandings.length > 0
+        ? humanStandings.filter((s) => !s.alreadyWonPreviously)
+        : standings.filter((s) => !this.previousArenaWinnerKeys.has(s.name.trim().toLowerCase()));
+    const top5 = eligiblePool.slice(0, 5);
+
+    // Record this round's Top 5 winners so they are excluded from Top 5 in subsequent rounds
+    for (const w of top5) {
+      const key = w.name.trim().toLowerCase();
+      if (!this.previousArenaWinnerKeys.has(key)) {
+        this.previousArenaWinnerKeys.add(key);
+        this.previousArenaWinners.push(w.name);
+      }
+    }
 
     let mvpHits: { name: string; count: number } | null = null;
     let mvpThaws: { name: string; count: number } | null = null;
@@ -1063,8 +1150,9 @@ export class GameEngine {
       blueScore: this.blueScore,
       mvpHits,
       mvpThaws,
-      top3,
+      top5,
       standings,
+      roundNumber: this.arenaRound || 1,
     };
 
     const winLabel =
@@ -1304,5 +1392,40 @@ export class GameEngine {
     const pt = this.randomOpenPoint();
     const type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
     this.giftBoxes.push({ id: nextId('gift'), x: pt.x, y: pt.y, type });
+  }
+
+  private randomOpenPointInZone(zone: NamedZone): { x: number; y: number } {
+    const minDist = 48;
+    const maxDist = Math.max(minDist + 30, zone.r * 0.85);
+    for (let i = 0; i < 35; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = minDist + Math.random() * (maxDist - minDist);
+      const x = clamp(zone.x + Math.cos(a) * dist, 100, MAP_WIDTH - 100);
+      const y = clamp(zone.y + Math.sin(a) * dist, 100, MAP_HEIGHT - 100);
+      if (isPointBlocked(x, y, 42)) continue;
+      const tooClose = this.plazaGiftBoxes.some((b) => distSq(x, y, b.x, b.y) < 80 * 80);
+      if (!tooClose) {
+        return { x: Math.round(x), y: Math.round(y) };
+      }
+    }
+    return this.randomOpenPoint();
+  }
+
+  private spawnPlazaGiftBoxesInRandomZones(now: number): void {
+    if (this.plazaGiftBoxes.length >= PLAZA_GIFT_MAX_COUNT) return;
+    const shuffledZones = [...MAP_ZONES].sort(() => Math.random() - 0.5);
+    const chosen = shuffledZones.slice(0, PLAZA_GIFT_SPAWN_ZONES_PER_TICK);
+    for (const zone of chosen) {
+      if (this.plazaGiftBoxes.length >= PLAZA_GIFT_MAX_COUNT) break;
+      const pt = this.randomOpenPointInZone(zone);
+      this.plazaGiftBoxes.push({
+        id: nextId('pgift'),
+        x: pt.x,
+        y: pt.y,
+        zoneId: zone.id,
+        label: `🎁 Quà ${zone.name}`,
+        spawnedAt: now,
+      });
+    }
   }
 }

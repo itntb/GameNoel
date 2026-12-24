@@ -199,6 +199,12 @@ body {
   display: block;
 }
 
+.top5-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
 .top3-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
