@@ -22,6 +22,10 @@ import { Renderer } from './Renderer';
 
 const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
   transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 700,
+  reconnectionDelayMax: 3000,
 });
 const audio = new AudioManager();
 const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
@@ -29,8 +33,23 @@ const renderer = new Renderer(canvas);
 
 let localPlayerId = '';
 let joinedVillage = false;
+let joinedPlayerName = '';
 let isSpectatorMode = false;
 let selectedSkin: CharacterSkin = 'santa';
+let wakeLockSentinel: { release: () => Promise<void> } | null = null;
+let rejoiningInFlight = false;
+
+async function requestScreenWakeLock(): Promise<void> {
+  try {
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!nav.wakeLock || document.visibilityState !== 'visible') return;
+    wakeLockSentinel = await nav.wakeLock.request('screen');
+  } catch {
+    // Wake Lock not supported or blocked by battery saver — auto-reconnect still handles sleep cleanly
+  }
+}
 let latestSnapshot: RoomSnapshot | null = null;
 let nearSecretChest = false;
 let nearPlazaGiftBoxId: string | null = null;
@@ -232,11 +251,13 @@ function joinVillage(): void {
 
     localPlayerId = ack.playerId;
     joinedVillage = true;
+    joinedPlayerName = name;
     localStorage.setItem('noel_player_name', name);
 
     lobbyOverlay.classList.add('hidden');
     hud.classList.remove('hidden');
     audio.playChime(false);
+    void requestScreenWakeLock();
     showToast(`🎄 Chào mừng ${name} đến Làng Tuyết Nutribiz!`);
   });
 }
@@ -621,7 +642,67 @@ document.getElementById('unequipAllBtn')!.addEventListener('click', () => {
   audio.playSplat();
 });
 
-// --- Socket.IO Listeners ---
+// --- Socket.IO Listeners & Mobile Sleep/Wake Auto-Recovery ---
+function attemptAutoRejoin(): void {
+  if (rejoiningInFlight || !socket.connected) return;
+
+  if (isSpectatorMode) {
+    const pin = sessionStorage.getItem('noel_admin_spectator_pin') || '';
+    if (!pin) return;
+    rejoiningInFlight = true;
+    socket.emit('admin:spectate', { pin }, () => {
+      rejoiningInFlight = false;
+    });
+    return;
+  }
+
+  if (joinedVillage && joinedPlayerName && socket.id && socket.id !== localPlayerId) {
+    rejoiningInFlight = true;
+    socket.emit('room:join', { name: joinedPlayerName, skin: selectedSkin }, (ack) => {
+      rejoiningInFlight = false;
+      if (ack.ok && ack.playerId) {
+        localPlayerId = ack.playerId;
+        lastSentDx = 0;
+        lastSentDy = 0;
+        inputManager.reset();
+        renderer.resetClock();
+        showToast('🔄 Đã tự động kết nối lại Ngôi Làng!');
+      }
+    });
+  }
+}
+
+socket.on('connect', () => {
+  attemptAutoRejoin();
+});
+
+socket.on('disconnect', () => {
+  inputManager.reset();
+  if (joinedVillage && document.visibilityState === 'visible') {
+    showToast('📡 Mất kết nối tạm thời — Đang tự động kết nối lại...');
+  }
+});
+
+const handleWakeFromSleep = () => {
+  if (document.visibilityState !== 'visible') return;
+  inputManager.reset();
+  renderer.resetClock();
+  window.dispatchEvent(new Event('resize'));
+  if (joinedVillage) {
+    void requestScreenWakeLock();
+  }
+  if (!socket.connected) {
+    socket.connect();
+  } else {
+    attemptAutoRejoin();
+  }
+};
+
+document.addEventListener('visibilitychange', handleWakeFromSleep);
+window.addEventListener('pageshow', handleWakeFromSleep);
+window.addEventListener('focus', handleWakeFromSleep);
+window.addEventListener('online', handleWakeFromSleep);
+
 socket.on('room:state', (snapshot) => {
   latestSnapshot = snapshot;
   updateHud(snapshot);

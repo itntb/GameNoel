@@ -18,6 +18,8 @@ export class InputManager {
   private lastAimAngle = 0;
   private isMobileDevice = false;
   private hasMouseMoved = false;
+  private activeTouchId: number | null = null;
+  private joystickKnobEl: HTMLElement | null = null;
   private callbacks: InputCallbacks;
   private canvas: HTMLCanvasElement;
 
@@ -27,6 +29,16 @@ export class InputManager {
     this.bindKeyboard();
     this.bindMouse();
     this.bindTouch();
+  }
+
+  public reset(): void {
+    this.keys.clear();
+    this.joyDx = 0;
+    this.joyDy = 0;
+    this.activeTouchId = null;
+    if (this.joystickKnobEl) {
+      this.joystickKnobEl.style.transform = 'translate(-50%, -50%)';
+    }
   }
 
   public getMovement(): { dx: number; dy: number; angle: number } {
@@ -96,9 +108,10 @@ export class InputManager {
     });
 
     window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.joyDx = 0;
-      this.joyDy = 0;
+      this.reset();
+    });
+    document.addEventListener('visibilitychange', () => {
+      this.reset();
     });
   }
 
@@ -137,8 +150,8 @@ export class InputManager {
     const zone = document.getElementById('joystickZone');
     const knob = document.getElementById('joystickKnob');
     if (!zone || !knob) return;
+    this.joystickKnobEl = knob;
 
-    let activeTouchId: number | null = null;
     const maxDist = 38;
 
     const updateStick = (clientX: number, clientY: number) => {
@@ -161,16 +174,16 @@ export class InputManager {
     };
 
     zone.addEventListener('touchstart', (e) => {
-      if (activeTouchId !== null) return;
+      if (this.activeTouchId !== null) return;
       const t = e.changedTouches[0];
-      activeTouchId = t.identifier;
+      this.activeTouchId = t.identifier;
       updateStick(t.clientX, t.clientY);
     });
 
     zone.addEventListener('touchmove', (e) => {
       e.preventDefault();
       for (const t of Array.from(e.changedTouches)) {
-        if (t.identifier === activeTouchId) {
+        if (t.identifier === this.activeTouchId) {
           updateStick(t.clientX, t.clientY);
           break;
         }
@@ -179,8 +192,8 @@ export class InputManager {
 
     const endStick = (e: TouchEvent) => {
       for (const t of Array.from(e.changedTouches)) {
-        if (t.identifier === activeTouchId) {
-          activeTouchId = null;
+        if (t.identifier === this.activeTouchId) {
+          this.activeTouchId = null;
           this.joyDx = 0;
           this.joyDy = 0;
           knob.style.transform = 'translate(-50%, -50%)';

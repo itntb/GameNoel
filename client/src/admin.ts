@@ -9,6 +9,10 @@ import type {
 
 const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
   transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 700,
+  reconnectionDelayMax: 3000,
 });
 
 let adminPin = '';
@@ -216,6 +220,17 @@ document.getElementById('btnResetArenaWinners')!.addEventListener('click', async
 });
 
 // --- Socket.IO Spectator Listeners (throttled DOM updates for 50-player rooms) ---
+socket.on('connect', () => {
+  if (adminPin) {
+    socket.emit('admin:spectate', { pin: adminPin }, () => {});
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && adminPin && !socket.connected) {
+    socket.connect();
+  }
+});
+
 let lastAdminUiUpdate = 0;
 socket.on('room:state', (s) => {
   const nowPerf = performance.now();

@@ -73,6 +73,20 @@ interface PendingQuiz {
   correctIndex: number;
 }
 
+interface SavedPlayerSession {
+  inventory: CosmeticId[];
+  equipped: PlayerState['equipped'];
+  hits: number;
+  thaws: number;
+  ornamentsHung: number;
+  lastGiftOpenAt: number;
+  x: number;
+  y: number;
+  team: TeamId;
+  mode: GameMode;
+  savedAt: number;
+}
+
 interface InternalPlayer extends PlayerState {
   inputDx: number;
   inputDy: number;
@@ -176,6 +190,7 @@ export class GameEngine {
   };
 
   private players = new Map<string, InternalPlayer>();
+  private savedSessions = new Map<string, SavedPlayerSession>();
   private snowballs: InternalSnowball[] = [];
   private giftBoxes: GiftBoxState[] = [];
   private plazaGiftBoxes: PlazaGiftBox[] = [];
@@ -214,8 +229,21 @@ export class GameEngine {
     isBot = false
   ): PlayerState {
     const cleanName = name.trim().slice(0, 18) || 'Khách Noel';
-    const team: TeamId = this.mode === 'arena' ? this.pickBalancedTeam() : 'none';
-    const spawn = this.getSpawnPoint(team);
+    const sessionKey = cleanName.toLowerCase();
+    const saved = !isBot ? this.savedSessions.get(sessionKey) : undefined;
+    const isFreshSession = Boolean(saved && Date.now() - saved.savedAt < 5 * 60 * 1000);
+    if (saved) this.savedSessions.delete(sessionKey);
+
+    const team: TeamId =
+      this.mode === 'arena'
+        ? isFreshSession && saved && saved.mode === 'arena' && saved.team !== 'none'
+          ? saved.team
+          : this.pickBalancedTeam()
+        : 'none';
+    const spawn =
+      isFreshSession && saved && saved.mode === this.mode
+        ? { x: saved.x, y: saved.y }
+        : this.getSpawnPoint(team);
 
     const player: InternalPlayer = {
       id,
@@ -223,8 +251,8 @@ export class GameEngine {
       skin,
       team,
       isBot,
-      inventory: [],
-      equipped: {},
+      inventory: isFreshSession && saved ? [...saved.inventory] : [],
+      equipped: isFreshSession && saved ? { ...saved.equipped } : {},
       x: spawn.x,
       y: spawn.y,
       vx: 0,
@@ -240,9 +268,9 @@ export class GameEngine {
       tripleUntil: 0,
       megaAmmo: 0,
       carryingOrnament: null,
-      hits: 0,
-      thaws: 0,
-      ornamentsHung: 0,
+      hits: isFreshSession && saved ? saved.hits : 0,
+      thaws: isFreshSession && saved ? saved.thaws : 0,
+      ornamentsHung: isFreshSession && saved ? saved.ornamentsHung : 0,
       chatText: '',
       chatUntil: 0,
       emote: '',
@@ -251,7 +279,7 @@ export class GameEngine {
       inputDy: 0,
       lastThrowAt: 0,
       lastFireworkAt: 0,
-      lastGiftOpenAt: 0,
+      lastGiftOpenAt: isFreshSession && saved ? saved.lastGiftOpenAt : 0,
       pendingQuiz: null,
       quizCooldownUntil: 0,
       botTargetX: spawn.x,
@@ -267,6 +295,22 @@ export class GameEngine {
   }
 
   public removePlayer(id: string): void {
+    const existing = this.players.get(id);
+    if (existing && !existing.isBot) {
+      this.savedSessions.set(existing.name.toLowerCase(), {
+        inventory: [...existing.inventory],
+        equipped: { ...existing.equipped },
+        hits: existing.hits,
+        thaws: existing.thaws,
+        ornamentsHung: existing.ornamentsHung,
+        lastGiftOpenAt: existing.lastGiftOpenAt,
+        x: existing.x,
+        y: existing.y,
+        team: existing.team,
+        mode: this.mode,
+        savedAt: Date.now(),
+      });
+    }
     this.players.delete(id);
     if (this.hostId === id) {
       this.hostId = '';

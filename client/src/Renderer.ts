@@ -104,6 +104,10 @@ export class Renderer {
     return { x: this.cameraX, y: this.cameraY };
   }
 
+  public resetClock(): void {
+    this.lastFrameTime = performance.now();
+  }
+
   private measureCached(cache: Map<string, number>, text: string): number {
     let w = cache.get(text);
     if (w !== undefined) return w;
