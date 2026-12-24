@@ -12,6 +12,7 @@ describe('GameEngine', () => {
   it('moves players smoothly and applies slippery inertia on the Ice Pond', () => {
     const engine = new GameEngine('NOEL');
     const p = engine.addPlayer('p1', 'An', 'santa');
+    engine.setMode('arena', 1000);
     p.x = ICE_POND.x;
     p.y = ICE_POND.y;
 

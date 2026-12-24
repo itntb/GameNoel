@@ -204,13 +204,32 @@ export class InputManager {
     zone.addEventListener('touchend', endStick);
     zone.addEventListener('touchcancel', endStick);
 
-    document.getElementById('mobileThrowBtn')?.addEventListener('click', () => {
+    const bindFastActionBtn = (id: string, handler: () => void) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      let lastTouchTs = 0;
+      el.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          lastTouchTs = performance.now();
+          handler();
+        },
+        { passive: false }
+      );
+      el.addEventListener('click', () => {
+        if (performance.now() - lastTouchTs < 450) return;
+        handler();
+      });
+    };
+
+    bindFastActionBtn('mobileThrowBtn', () => {
       this.callbacks.onThrow(this.getMovement().angle);
     });
-    document.getElementById('mobileInteractBtn')?.addEventListener('click', () => {
+    bindFastActionBtn('mobileInteractBtn', () => {
       this.callbacks.onInteract();
     });
-    document.getElementById('mobileFireworkBtn')?.addEventListener('click', () => {
+    bindFastActionBtn('mobileFireworkBtn', () => {
       this.callbacks.onFirework();
     });
   }
