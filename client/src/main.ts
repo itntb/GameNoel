@@ -146,11 +146,11 @@ const ZONE_SUBTITLES: Record<string, string> = {
   firework_zone: 'Khu vực đặc biệt — Bắn pháo hoa x2 tốc độ!',
 };
 
-function showToast(msg: string): void {
+function showToast(msg: string, durationMs = 2800): void {
   toastEl.textContent = msg;
   toastEl.classList.remove('hidden');
   if (toastTimer) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.add('hidden'), 2800);
+  toastTimer = window.setTimeout(() => toastEl.classList.add('hidden'), durationMs);
 }
 
 function isTypingOrModalOpen(): boolean {
@@ -315,7 +315,15 @@ if (fullscreenBtn) {
     if (pseudoFullscreen) {
       chatPanel.classList.add('mobile-collapsed');
       emotePanel.classList.remove('mobile-open');
-      window.scrollTo(0, 1);
+      // Try scrolling 1px to trigger Safari's toolbar collapse when possible
+      window.setTimeout(() => window.scrollTo(0, 1), 60);
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isIOS) {
+        showToast(
+          '📱 iPhone Safari: Chạm biểu tượng thanh địa chỉ → chọn "Ẩn thanh công cụ" (Hide Toolbar) để full 100% nhé!',
+          5200
+        );
+      }
     }
     window.dispatchEvent(new Event('resize'));
   };
@@ -442,12 +450,17 @@ function openQuizModal(prompt: QuizPromptPayload): void {
   quizModal.classList.remove('hidden');
 }
 
-document.getElementById('closeQuizBtn')!.addEventListener('click', () => {
+function closeQuizModal(): void {
   quizModal.classList.add('hidden');
   if (activeQuizToken) {
     activeQuizToken = '';
     socket.emit('player:quiz_cancel');
   }
+}
+
+document.getElementById('closeQuizBtn')!.addEventListener('click', closeQuizModal);
+quizModal.addEventListener('click', (e) => {
+  if (e.target === quizModal) closeQuizModal();
 });
 
 // --- Live Leaderboard Modal ---
@@ -518,6 +531,9 @@ document.getElementById('openLeaderboardBtn')!.addEventListener('click', () => {
 document.getElementById('closeLeaderboardBtn')!.addEventListener('click', () => {
   leaderboardModal.classList.add('hidden');
 });
+leaderboardModal.addEventListener('click', (e) => {
+  if (e.target === leaderboardModal) leaderboardModal.classList.add('hidden');
+});
 
 // --- Match Result Actions (Only Return to Plaza, no replay) ---
 document.getElementById('backToPlazaBtn')!.addEventListener('click', () => {
@@ -539,6 +555,9 @@ document.getElementById('closeGiftDrawBtn')!.addEventListener('click', () => {
 });
 document.getElementById('drawDoneBtn')!.addEventListener('click', () => {
   giftDrawModal.classList.add('hidden');
+});
+giftDrawModal.addEventListener('click', (e) => {
+  if (e.target === giftDrawModal) giftDrawModal.classList.add('hidden');
 });
 
 document.getElementById('openMysteryGiftBtn')!.addEventListener('click', () => {
@@ -636,6 +655,9 @@ document.getElementById('closeWardrobeBtn')!.addEventListener('click', () => {
 });
 document.getElementById('closeWardrobeDoneBtn')!.addEventListener('click', () => {
   wardrobeModal.classList.add('hidden');
+});
+wardrobeModal.addEventListener('click', (e) => {
+  if (e.target === wardrobeModal) wardrobeModal.classList.add('hidden');
 });
 document.getElementById('unequipAllBtn')!.addEventListener('click', () => {
   socket.emit('player:unequip_all');

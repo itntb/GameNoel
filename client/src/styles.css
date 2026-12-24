@@ -1470,8 +1470,15 @@ body.spectator-active #gameCanvas:active {
   }
 }
 
-body.immersive-fullscreen,
+body.immersive-fullscreen {
+  width: 100vw;
+  min-height: calc(100dvh + 1px);
+  overflow-y: auto;
+}
+
 body.immersive-fullscreen #gameCanvas {
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100dvh;
 }
