@@ -1470,6 +1470,18 @@ body.spectator-active #gameCanvas:active {
   }
 }
 
+body.immersive-fullscreen,
+body.immersive-fullscreen #gameCanvas {
+  width: 100vw;
+  height: 100dvh;
+}
+
+body.immersive-fullscreen .hud-top {
+  top: max(4px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
+  right: max(6px, env(safe-area-inset-right));
+}
+
 @keyframes zoneSlideUp {
   from {
     opacity: 0;

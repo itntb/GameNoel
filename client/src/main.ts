@@ -258,33 +258,87 @@ document.getElementById('toggleEmoteMobileBtn')!.addEventListener('click', () =>
 // --- HUD Controls ---
 const fullscreenBtn = document.getElementById('fullscreenBtn') as HTMLButtonElement | null;
 if (fullscreenBtn) {
+  let pseudoFullscreen = false;
+
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element;
+    mozFullScreenElement?: Element;
+    msFullscreenElement?: Element;
+    webkitExitFullscreen?: () => Promise<void> | void;
+    mozCancelFullScreen?: () => Promise<void> | void;
+    msExitFullscreen?: () => Promise<void> | void;
+  };
+  const root = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+    mozRequestFullScreen?: () => Promise<void> | void;
+    msRequestFullscreen?: () => Promise<void> | void;
+  };
+
+  const isNativeFullscreen = () =>
+    Boolean(
+      doc.fullscreenElement ||
+        doc.webkitFullscreenElement ||
+        doc.mozFullScreenElement ||
+        doc.msFullscreenElement
+    );
+
+  const syncFullscreenIcon = () => {
+    const active = isNativeFullscreen() || pseudoFullscreen;
+    fullscreenBtn.textContent = active ? '🗗' : '⛶';
+    document.body.classList.toggle('immersive-fullscreen', active);
+  };
+
+  const togglePseudoFullscreen = () => {
+    pseudoFullscreen = !pseudoFullscreen;
+    syncFullscreenIcon();
+    if (pseudoFullscreen) {
+      chatPanel.classList.add('mobile-collapsed');
+      emotePanel.classList.remove('mobile-open');
+      window.scrollTo(0, 1);
+    }
+    window.dispatchEvent(new Event('resize'));
+  };
+
   fullscreenBtn.addEventListener('click', async () => {
-    const doc = document as Document & {
-      webkitFullscreenElement?: Element;
-      webkitExitFullscreen?: () => Promise<void>;
-    };
-    const root = document.documentElement as HTMLElement & {
-      webkitRequestFullscreen?: () => Promise<void>;
-    };
     try {
-      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      if (isNativeFullscreen()) {
         if (doc.exitFullscreen) await doc.exitFullscreen();
         else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
-      } else if (root.requestFullscreen) {
+        else if (doc.mozCancelFullScreen) await doc.mozCancelFullScreen();
+        else if (doc.msExitFullscreen) await doc.msExitFullscreen();
+        pseudoFullscreen = false;
+        syncFullscreenIcon();
+        return;
+      }
+
+      if (pseudoFullscreen) {
+        togglePseudoFullscreen();
+        return;
+      }
+
+      if (root.requestFullscreen) {
         await root.requestFullscreen();
+        syncFullscreenIcon();
       } else if (root.webkitRequestFullscreen) {
         await root.webkitRequestFullscreen();
+        syncFullscreenIcon();
+      } else if (root.mozRequestFullScreen) {
+        await root.mozRequestFullScreen();
+        syncFullscreenIcon();
+      } else if (root.msRequestFullscreen) {
+        await root.msRequestFullscreen();
+        syncFullscreenIcon();
       } else {
-        showToast('📱 Trên iPhone, chọn Chia sẻ → Thêm vào MH chính để chơi toàn màn hình!');
+        // Fallback for iOS Safari (which blocks Web Fullscreen API): activate immersive full-viewport mode directly
+        togglePseudoFullscreen();
       }
     } catch {
-      showToast('📱 Trình duyệt chưa hỗ trợ toàn màn hình trực tiếp.');
+      togglePseudoFullscreen();
     }
   });
 
-  document.addEventListener('fullscreenchange', () => {
-    fullscreenBtn.textContent = document.fullscreenElement ? '🗗' : '⛶';
-  });
+  document.addEventListener('fullscreenchange', syncFullscreenIcon);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenIcon);
 }
 
 document.getElementById('muteBtn')!.addEventListener('click', (e) => {
