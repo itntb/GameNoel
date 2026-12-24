@@ -240,7 +240,7 @@ socket.on('room:state', (s) => {
 
   // Update unlimited real-life organizer prizes list + dynamic drop rate by treeLevel
   const winners = s.realPrizeWinners || [];
-  const dropPct = Math.min(100, 10 + Math.max(0, (s.treeLevel || 1) - 1) * 20);
+  const dropPct = Math.min(100, Math.max(1, s.treeLevel || 1) * 10);
   realPrizeCount.textContent = `${winners.length} suất • Tỷ lệ ${dropPct}%`;
   if (winners.length === 0) {
     realPrizeList.innerHTML = `<div style="color:#94a3b8;font-style:italic">Chưa có ai trúng quà bí mật thực tế (Cây Thông Lv.${s.treeLevel || 1} — tỷ lệ hiện tại ${dropPct}%, không giới hạn số lượng).</div>`;

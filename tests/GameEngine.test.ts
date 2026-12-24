@@ -251,14 +251,14 @@ describe('GameEngine', () => {
     expect(engine.previousArenaWinners).toHaveLength(12);
   });
 
-  it('scales real prize drop rate by tree level (Lv.1=10%, +20%/level) with no 10-prize cap', () => {
+  it('scales real prize drop rate by tree level (Lv.1=10%, Lv.2=20%, +10%/level) with no 10-prize cap', () => {
     const engine = new GameEngine('NOEL');
     expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.1);
     engine.treeLevel = 2;
-    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.3);
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.2);
     engine.treeLevel = 3;
-    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.5);
-    engine.treeLevel = 6;
+    expect(engine.getRealPrizeDropRate()).toBeCloseTo(0.3);
+    engine.treeLevel = 10;
     expect(engine.getRealPrizeDropRate()).toBeCloseTo(1.0);
 
     // 12 distinct players can all win real prizes (no 10-prize limit)

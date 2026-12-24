@@ -523,8 +523,8 @@ export class GameEngine {
   }
 
   public getRealPrizeDropRate(): number {
-    // Tree Lv.1 = 10%, each +1 tree level adds +20% (capped at 100%)
-    return Math.min(1, 0.1 + Math.max(0, this.treeLevel - 1) * 0.2);
+    // Tree Lv.1 = 10%, Lv.2 = 20%, Lv.3 = 30%, ... (+10% per level, capped at 100%)
+    return Math.min(1, Math.max(1, this.treeLevel) * 0.1);
   }
 
   public openGiftChest(
