@@ -581,14 +581,14 @@ export class GameEngine {
     p.lastGiftOpenAt = now;
     const wish = CHRISTMAS_WISHES[Math.floor(Math.random() * CHRISTMAS_WISHES.length)];
 
-    // 15% chance to win 1 of 10 real-life organizer mystery prizes (max 1 per player)
+    // 20% chance to win 1 of 10 real-life organizer mystery prizes (max 1 per player)
     const alreadyWonReal = this.realPrizeWinners.some(
       (w) => w.winnerName.toLowerCase() === p.name.toLowerCase()
     );
     if (
       !alreadyWonReal &&
       this.realPrizeWinners.length < this.realPrizesTotal &&
-      realPrizeRoll < 0.15
+      realPrizeRoll < 0.2
     ) {
       const prizeIndex = this.realPrizeWinners.length + 1;
       const randTag = Math.random().toString(36).slice(2, 6).toUpperCase();
