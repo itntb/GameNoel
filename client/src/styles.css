@@ -507,6 +507,10 @@ textarea:focus {
   gap: 6px;
 }
 
+.chat-panel.chat-collapsed {
+  display: none !important;
+}
+
 .chat-messages {
   max-height: 130px;
   overflow-y: auto;
@@ -579,10 +583,10 @@ textarea:focus {
 .joystick-zone {
   pointer-events: auto;
   position: absolute;
-  bottom: 20px;
-  left: 18px;
-  width: 136px;
-  height: 136px;
+  bottom: 34px;
+  left: 24px;
+  width: 152px;
+  height: 152px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -590,58 +594,81 @@ textarea:focus {
 }
 
 .joystick-base {
-  width: 118px;
-  height: 118px;
+  width: 134px;
+  height: 134px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  border: 2px solid rgba(255, 255, 255, 0.3);
+  background: rgba(15, 23, 42, 0.24);
+  border: 2.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.16), 0 6px 18px rgba(0, 0, 0, 0.25);
   position: relative;
 }
 
 .joystick-knob {
-  width: 50px;
-  height: 50px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.8);
+  background: radial-gradient(circle at 35% 30%, #ffffff, #dbeafe);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
 
+/* Arena of Valor (Liên Quân) style ergonomic arc cluster */
 .mobile-buttons {
-  pointer-events: auto;
+  pointer-events: none;
   position: absolute;
-  bottom: 22px;
-  right: 16px;
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
+  bottom: 26px;
+  right: 22px;
+  width: 185px;
+  height: 165px;
 }
 
 .mob-btn {
-  width: 58px;
-  height: 58px;
+  pointer-events: auto;
+  position: absolute;
+  width: 66px;
+  height: 66px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.4);
-  font-size: 24px;
+  border: 3px solid rgba(255, 255, 255, 0.72);
+  font-size: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   touch-action: manipulation;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+  transition: transform 0.08s ease;
+}
+
+.mob-btn:active {
+  transform: scale(0.91);
 }
 
 .mob-primary {
-  width: 72px;
-  height: 72px;
-  background: rgba(230, 57, 70, 0.9);
+  right: 0;
+  bottom: 0;
+  width: 86px;
+  height: 86px;
+  font-size: 34px;
+  background: radial-gradient(circle at 35% 30%, #fb7185, #dc2626);
+  border-color: #ffe4e6;
 }
 
 .mob-gold {
-  background: rgba(245, 158, 11, 0.9);
+  right: 102px;
+  bottom: 4px;
+  background: radial-gradient(circle at 35% 30%, #fde047, #d97706);
+  border-color: #fef3c7;
 }
 
 .mob-purple {
-  background: rgba(139, 92, 246, 0.9);
+  right: 78px;
+  bottom: 82px;
+  background: radial-gradient(circle at 35% 30%, #c084fc, #7c3aed);
+  border-color: #f3e8ff;
 }
 
 /* --- Modals --- */
@@ -1334,37 +1361,47 @@ body.spectator-active #gameCanvas:active {
     display: flex;
   }
   .interact-prompt {
-    bottom: 110px;
+    bottom: 132px;
     font-size: 12px;
     padding: 6px 12px;
   }
   .joystick-zone {
-    bottom: 10px;
-    left: 12px;
-    width: 110px;
-    height: 110px;
+    bottom: 30px;
+    left: 20px;
+    width: 146px;
+    height: 146px;
   }
   .joystick-base {
-    width: 94px;
-    height: 94px;
+    width: 128px;
+    height: 128px;
   }
   .joystick-knob {
-    width: 38px;
-    height: 38px;
+    width: 56px;
+    height: 56px;
   }
   .mobile-buttons {
-    bottom: 12px;
-    right: 12px;
-    gap: 8px;
+    bottom: 24px;
+    right: 18px;
+    width: 178px;
+    height: 160px;
   }
   .mob-btn {
-    width: 48px;
-    height: 48px;
-    font-size: 20px;
+    width: 64px;
+    height: 64px;
+    font-size: 26px;
   }
   .mob-primary {
-    width: 60px;
-    height: 60px;
+    width: 84px;
+    height: 84px;
+    font-size: 32px;
+  }
+  .mob-gold {
+    right: 98px;
+    bottom: 4px;
+  }
+  .mob-purple {
+    right: 76px;
+    bottom: 78px;
   }
   .admin-table th,
   .admin-table td {

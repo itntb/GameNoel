@@ -104,7 +104,7 @@
             🎒 <span id="hudWardrobeCount" class="mini-tag">0</span>
           </button>
           <button id="openLeaderboardBtn" class="btn btn-icon btn-secondary" title="Bảng xếp hạng Top 5">🏆</button>
-          <button id="toggleChatMobileBtn" class="btn btn-icon btn-ghost mobile-only" title="Chat">💬</button>
+          <button id="toggleChatMobileBtn" class="btn btn-icon btn-ghost" title="Bật/Tắt khung Chat">💬</button>
           <button id="toggleEmoteMobileBtn" class="btn btn-icon btn-ghost mobile-only" title="Biểu cảm">😊</button>
           <button id="fullscreenBtn" class="btn btn-icon btn-ghost mobile-only" title="Toàn màn hình">⛶</button>
           <button id="muteBtn" class="btn btn-icon btn-ghost" title="Bật/Tắt âm thanh">🔊</button>
@@ -118,8 +118,8 @@
 
       <!-- Bottom Bar -->
       <div class="hud-bottom">
-        <!-- Chat Box -->
-        <div id="chatPanel" class="chat-panel glass">
+        <!-- Chat Box (Hidden by default; auto-shows 10s on new message or via 💬 button) -->
+        <div id="chatPanel" class="chat-panel glass chat-collapsed">
           <div id="chatMessages" class="chat-messages"></div>
           <form id="chatForm" class="chat-form">
             <input id="chatInput" type="text" maxlength="120" placeholder="Nhấn Enter để chat..." autocomplete="off" />

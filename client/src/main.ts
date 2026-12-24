@@ -126,6 +126,40 @@ const standingsBody = document.getElementById('standingsBody')!;
 
 const toastEl = document.getElementById('toast')!;
 let toastTimer: number | null = null;
+let chatPinnedOpen = false;
+let chatAutoHideTimer: number | null = null;
+
+function openChatPanel(pin: boolean): void {
+  chatPanel.classList.remove('chat-collapsed');
+  if (pin) {
+    chatPinnedOpen = true;
+    if (chatAutoHideTimer) {
+      window.clearTimeout(chatAutoHideTimer);
+      chatAutoHideTimer = null;
+    }
+  } else if (!chatPinnedOpen) {
+    scheduleChatAutoHide();
+  }
+}
+
+function closeChatPanel(): void {
+  chatPinnedOpen = false;
+  if (chatAutoHideTimer) {
+    window.clearTimeout(chatAutoHideTimer);
+    chatAutoHideTimer = null;
+  }
+  chatPanel.classList.add('chat-collapsed');
+}
+
+function scheduleChatAutoHide(): void {
+  if (chatAutoHideTimer) window.clearTimeout(chatAutoHideTimer);
+  chatAutoHideTimer = window.setTimeout(() => {
+    chatAutoHideTimer = null;
+    if (!chatPinnedOpen && document.activeElement !== chatInput) {
+      chatPanel.classList.add('chat-collapsed');
+    }
+  }, 10000);
+}
 
 const zoneEntryBanner = document.getElementById('zoneEntryBanner')!;
 const zoneEntryEmoji = document.getElementById('zoneEntryEmoji')!;
@@ -193,7 +227,7 @@ const inputManager = new InputManager(canvas, {
   },
   onFocusChat: () => {
     if (!joinedVillage || isSpectatorMode) return;
-    chatPanel.classList.remove('mobile-collapsed');
+    openChatPanel(true);
     chatInput.focus();
   },
   isTypingOrModalOpen,
@@ -267,10 +301,14 @@ playerNameInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinVillage();
 });
 
-// --- Mobile Chat & Emote Toggles ---
+// --- Chat & Emote Toggles ---
 document.getElementById('toggleChatMobileBtn')!.addEventListener('click', () => {
   emotePanel.classList.remove('mobile-open');
-  chatPanel.classList.toggle('mobile-collapsed');
+  if (chatPanel.classList.contains('chat-collapsed')) {
+    openChatPanel(true);
+  } else {
+    closeChatPanel();
+  }
 });
 document.getElementById('toggleEmoteMobileBtn')!.addEventListener('click', () => {
   emotePanel.classList.toggle('mobile-open');
@@ -313,7 +351,7 @@ if (fullscreenBtn) {
     pseudoFullscreen = !pseudoFullscreen;
     syncFullscreenIcon();
     if (pseudoFullscreen) {
-      chatPanel.classList.add('mobile-collapsed');
+      closeChatPanel();
       emotePanel.classList.remove('mobile-open');
       // Try scrolling 1px to trigger Safari's toolbar collapse when possible
       window.setTimeout(() => window.scrollTo(0, 1), 60);
@@ -406,10 +444,15 @@ chatForm.addEventListener('submit', (e) => {
     chatInput.value = '';
   }
   chatInput.blur();
+  chatPinnedOpen = false;
+  scheduleChatAutoHide();
 });
 
 chatInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') chatInput.blur();
+  if (e.key === 'Escape') {
+    chatInput.blur();
+    closeChatPanel();
+  }
 });
 
 // --- Christmas Quiz Modal ---
@@ -745,6 +788,11 @@ socket.on('room:chat', (msg: ChatMessage) => {
     chatMessages.removeChild(chatMessages.firstChild!);
   }
   chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  // Reveal chat panel for 10s whenever a player chats (keep hidden on join/system notices by default)
+  if (!msg.isSystem && (joinedVillage || isSpectatorMode)) {
+    openChatPanel(false);
+  }
 });
 
 socket.on('room:firework', (ev) => {

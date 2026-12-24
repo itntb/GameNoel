@@ -152,7 +152,7 @@ export class InputManager {
     if (!zone || !knob) return;
     this.joystickKnobEl = knob;
 
-    const maxDist = 38;
+    const maxDist = 48;
 
     const updateStick = (clientX: number, clientY: number) => {
       const rect = zone.getBoundingClientRect();
